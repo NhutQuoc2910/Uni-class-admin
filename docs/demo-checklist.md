@@ -26,6 +26,7 @@
 | Chrome với Spring Boot và PostgreSQL local | Đăng nhập, dashboard, tìm kiếm, khóa/mở khóa, lưu trữ sau khi chốt phiên. Các yêu cầu REST mà Android dùng được đối chiếu trong kịch bản này. |
 | Docker và Nginx local | Hai image build thành công. Đã xác nhận route SPA, API JSON, JWT, chuyển hướng HTTP sang HTTPS và khôi phục proxy sau khi backend đổi IP. Kiểm tra thêm loại tệp Firebase khỏi JAR backend. |
 | Android Gradle | 236 unit test qua và tạo APK debug. |
+| Android giả lập với backend local | Xác nhận tài khoản đang đăng nhập trở về trang đăng nhập sau khi khóa, báo khóa khi đăng nhập lại, vào được sau mở khóa. Giảng viên thấy lớp do Admin lưu trữ trong tab Đã lưu trữ. |
 | Demo trên HTTPS VPS và điện thoại thật | Chờ môi trường demo của nhóm. |
 
 ## Kết quả buổi demo
