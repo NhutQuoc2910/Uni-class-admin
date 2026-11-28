@@ -83,3 +83,32 @@ h2 { font-size: 1.17rem; font-weight: 700; letter-spacing: -.018em; }
   .primary-nav a { font-size: .8rem; }
   .attendance-list li { gap: 8px; }
 }
+
+.filters { padding: 17px 20px; display: flex; align-items: end; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--line); }
+.search-field { flex: 1 1 225px; }
+.table-scroll { overflow: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: .87rem; }
+thead { color: #455979; background: #f7f9fd; }
+th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { padding-left: 20px; }
+tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f8faff; }
+tbody th small { display: block; color: var(--muted); margin-top: 2px; font-weight: 480; font-size: .78rem; }
+tbody a:hover b { text-decoration: underline; }
+.status-badge { display: inline-flex; align-items: center; border-radius: 20px; padding: 4px 8px; font-size: .77rem; font-weight: 650; white-space: nowrap; }
+.status-badge.active { background: #e4f6ec; color: #1a6744; }
+.status-badge.locked { background: #fce8ec; color: #97293e; }
+.status-badge.archived { background: #e9edf6; color: #465877; }
+.success-notice { border: 1px solid #c4e7d0; border-radius: 9px; padding: 9px 13px; background: #eafaef; color: #226b43; font-size: .86rem; }
+.back-link { justify-self: start; font-weight: 650; font-size: .85rem; }
+.back-link:hover { text-decoration: underline; }
+.detail-heading { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.detail-heading p { margin: 0 0 4px; }
+.detail-grid { padding: 18px 20px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
+.detail-grid dt { color: var(--muted); font-size: .82rem; }
+.detail-grid dd { margin-top: 4px; font-weight: 690; }
+.confirm-dialog { position: fixed; inset: 0; margin: auto; border: 1px solid var(--line); border-radius: 14px; width: min(430px, calc(100vw - 32px)); padding: 21px; color: var(--ink); background: #fff; box-shadow: 0 22px 60px #15274b33; }
+.confirm-dialog::backdrop { background: #13294f70; }
+.dialog-description { margin: 10px 0; font-size: .9rem; color: var(--muted); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 17px; }
+@media (max-width: 510px) { .filters { padding: 13px; } .filters .field:not(.search-field) { flex: 1 1 130px; } }
