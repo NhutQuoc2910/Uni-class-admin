@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ConfirmAction } from '../components/common/ConfirmAction'
 import { QueryState } from '../components/common/QueryState'
 import { StatusBadge } from '../components/common/StatusBadge'
-import { errorMessage, responseStatus } from '../services/api'
+import { errorMessage, isUncertainWrite, responseStatus } from '../services/api'
 import { archiveClass, getClassDetail } from '../services/classService'
 
 const number = new Intl.NumberFormat('vi-VN')
@@ -18,8 +18,13 @@ export function ClassDetailPage() {
   const detail = useQuery({ queryKey: ['class', id], queryFn: ({ signal }) => getClassDetail(id, signal) })
   const archive = useMutation({
     mutationFn: (courseId: string) => archiveClass(courseId),
-    onSuccess: async result => {
-      client.setQueryData(['class', id], detail.data && { ...detail.data, ...result })
+    onError: error => {
+      if (isUncertainWrite(error)) {
+        void client.invalidateQueries({ queryKey: ['class', id], refetchType: 'none' })
+        void client.invalidateQueries({ queryKey: ['classes'], refetchType: 'none' })
+      }
+    },
+    onSuccess: async () => {
       setConfirming(false)
       setMessage('Đã lưu trữ lớp học.')
       await Promise.all(['class', 'classes', 'overview', 'attendance']
@@ -27,14 +32,28 @@ export function ClassDetailPage() {
     },
   })
   const course = detail.data
-  const uncertain = archive.isError && responseStatus(archive.error) === undefined
+  const uncertain = archive.isError && isUncertainWrite(archive.error)
   const archiveError = responseStatus(archive.error) === 409
     ? 'Vui lòng nhờ giảng viên chốt phiên điểm danh đang mở trước khi lưu trữ lớp.'
     : archive.isError ? errorMessage(archive.error) : ''
 
+  async function refreshStatus() {
+    const result = await detail.refetch()
+    if (result.isSuccess) {
+      archive.reset()
+      setConfirming(false)
+      setMessage('Đã tải lại trạng thái lớp.')
+    }
+  }
+
   return (
     <div className="page-stack">
       <Link className="back-link" to="/classes">Danh sách lớp học</Link>
+      {uncertain && !confirming && <div className="surface notice" role="alert">
+        <p>Hãy tải lại trạng thái trước khi lưu trữ lớp.</p>
+        <button type="button" className="button secondary" disabled={detail.isFetching}
+          onClick={() => void refreshStatus()}>Tải lại trạng thái</button>
+      </div>}
       <QueryState loading={detail.isPending} error={detail.error} retry={() => void detail.refetch()}>
         {course && <>
           <header className="page-heading detail-heading">
@@ -44,7 +63,7 @@ export function ClassDetailPage() {
           {message && <p className="success-notice" role="status">{message}</p>}
           <section className="surface" aria-label="Thông tin lớp">
             <div className="section-heading"><h2>Thông tin lớp</h2>
-              {course.status === 'ACTIVE' && <button type="button" className="button secondary" onClick={() => {
+              {course.status === 'ACTIVE' && <button type="button" className="button secondary" disabled={uncertain || archive.isPending || detail.isFetching} onClick={() => {
                 archive.reset()
                 setMessage('')
                 setConfirming(true)
@@ -71,12 +90,7 @@ export function ClassDetailPage() {
             error={archiveError} uncertain={uncertain}
             pending={archive.isPending || (uncertain && detail.isFetching)}
             onConfirm={() => archive.mutate(id)} onDismiss={() => setConfirming(false)}
-            onRefresh={() => void detail.refetch().then(result => {
-              if (result.isSuccess) {
-                setConfirming(false)
-                setMessage('Đã tải lại trạng thái lớp.')
-              }
-            })}>
+            onRefresh={() => void refreshStatus()}>
             Lưu trữ lớp <strong>{course.code}</strong> và giữ lịch sử lớp học?
           </ConfirmAction>}
         </>}

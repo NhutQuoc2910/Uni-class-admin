@@ -21,10 +21,10 @@
 | Kiểm tra | Kết quả |
 |---|---|
 | Backend Maven | 117 test qua. |
-| PostgreSQL local | Hai kịch bản tích hợp xác nhận lưu trữ đồng thời với mở phiên, giữ lịch sử và tính chuyên cần. |
-| Web Admin | 6 test qua và build Vite thành công. |
+| PostgreSQL local | Ba ca tích hợp xác nhận lưu trữ đồng thời với mở phiên, giữ lịch sử, tính chuyên cần và giữ khóa khi hồ sơ cập nhật đồng thời. |
+| Web Admin | 8 test qua và build Vite thành công. |
 | Chrome với Spring Boot và PostgreSQL local | Đăng nhập, dashboard, tìm kiếm, khóa/mở khóa, lưu trữ sau khi chốt phiên. Các yêu cầu REST mà Android dùng được đối chiếu trong kịch bản này. |
-| Docker và Nginx local | Hai image build thành công. Đã xác nhận route SPA, API JSON, JWT, chuyển hướng HTTP sang HTTPS và khôi phục proxy sau khi backend đổi IP. |
+| Docker và Nginx local | Hai image build thành công. Đã xác nhận route SPA, API JSON, JWT, chuyển hướng HTTP sang HTTPS và khôi phục proxy sau khi backend đổi IP. Kiểm tra thêm loại tệp Firebase khỏi JAR backend. |
 | Android Gradle | 236 unit test qua và tạo APK debug. |
 | Demo trên HTTPS VPS và điện thoại thật | Chờ môi trường demo của nhóm. |
 

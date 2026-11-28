@@ -29,6 +29,12 @@ docker compose -f compose.yml -f compose.vps.yml ps
 
 Nginx nhận HTTPS và gửi API cùng origin đến `edulens-backend:8080`. Truy cập trực tiếp route web như `/classes` dùng entry point của SPA.
 
+## Gắn tệp Firebase khi có bật FCM
+
+Đặt tệp Firebase service account ngoài hai checkout và cấp quyền đọc cho user chạy backend trong container. Thêm đường dẫn tuyệt đối bằng biến `FIREBASE_CREDENTIALS_FILE`. Đặt `COMPOSE_FILE=docker-compose.yml:docker-compose.firebase.yml` vào `.env` của backend để dùng cấu hình bổ sung khi chạy Compose. Tệp được gắn chỉ đọc vào container lúc chạy.
+
+Sau khi khởi động, dùng `docker compose exec -T edulens-backend test -r /run/secrets/uniclass-firebase.json` để kiểm tra quyền đọc và kiểm tra thông báo FCM bằng thiết bị demo. Với backend local chạy từ Maven, cấp đường dẫn tệp riêng qua `FIREBASE_CONFIG_PATH`.
+
 ## Smoke test và cập nhật
 
 1. Mở `https://<tên-miền-web>/classes`. Xác nhận trình duyệt vào trang đăng nhập và trở lại danh sách lớp sau khi đăng nhập admin.

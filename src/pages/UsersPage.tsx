@@ -5,7 +5,7 @@ import { ConfirmAction } from '../components/common/ConfirmAction'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
 import { StatusBadge } from '../components/common/StatusBadge'
-import { errorMessage, responseStatus } from '../services/api'
+import { errorMessage, isUncertainWrite } from '../services/api'
 import { listUsers, setUserStatus, type AdminUser, type UserRole, type UserStatus } from '../services/userService'
 
 export function UsersPage() {
@@ -23,6 +23,11 @@ export function UsersPage() {
   })
   const statusChange = useMutation({
     mutationFn: ({ id, next }: { id: string; next: UserStatus }) => setUserStatus(id, next),
+    onError: error => {
+      if (isUncertainWrite(error)) {
+        void client.invalidateQueries({ queryKey: ['users'], refetchType: 'none' })
+      }
+    },
     onSuccess: async updated => {
       setSelected(null)
       setMessage(updated.status === 'LOCKED' ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.')
@@ -30,12 +35,26 @@ export function UsersPage() {
     },
   })
   const locking = selected?.status === 'ACTIVE'
-  const uncertain = statusChange.isError && responseStatus(statusChange.error) === undefined
+  const uncertain = statusChange.isError && isUncertainWrite(statusChange.error)
+
+  async function refreshStatus() {
+    const result = await users.refetch()
+    if (result.isSuccess) {
+      statusChange.reset()
+      setSelected(null)
+      setMessage('Đã tải lại trạng thái tài khoản.')
+    }
+  }
 
   return (
     <div className="page-stack">
       <header className="page-heading"><h1>Tài khoản</h1><p>Quản lý tài khoản sinh viên và giảng viên.</p></header>
       {message && <p className="success-notice" role="status">{message}</p>}
+      {uncertain && !selected && <div className="surface notice" role="alert">
+        <p>Hãy tải lại trạng thái trước khi đổi khóa tài khoản.</p>
+        <button type="button" className="button secondary" disabled={users.isFetching}
+          onClick={() => void refreshStatus()}>Tải lại trạng thái</button>
+      </div>}
       <section className="surface" aria-label="Danh sách tài khoản">
         <form className="filters" onSubmit={event => { event.preventDefault(); setSearch(draft.trim()); setPage(0) }}>
           <label className="field search-field">Tìm tài khoản
@@ -67,7 +86,7 @@ export function UsersPage() {
                 <td>{user.role === 'ROLE_STUDENT' ? 'Sinh viên' : 'Giảng viên'}</td>
                 <td>{user.studentId || '—'}</td>
                 <td><StatusBadge status={user.status} /></td>
-                <td><button type="button" className="button secondary small" onClick={() => {
+                <td><button type="button" className="button secondary small" disabled={uncertain || statusChange.isPending || users.isFetching} onClick={() => {
                   statusChange.reset()
                   setMessage('')
                   setSelected(user)
@@ -85,12 +104,7 @@ export function UsersPage() {
         pending={statusChange.isPending || (uncertain && users.isFetching)}
         onDismiss={() => setSelected(null)}
         onConfirm={() => statusChange.mutate({ id: selected.id, next: locking ? 'LOCKED' : 'ACTIVE' })}
-        onRefresh={() => void users.refetch().then(result => {
-          if (result.isSuccess) {
-            setSelected(null)
-            setMessage('Đã tải lại trạng thái tài khoản.')
-          }
-        })}>
+        onRefresh={() => void refreshStatus()}>
         {locking ? 'Khóa' : 'Mở khóa'} tài khoản của <strong>{selected.fullName}</strong>?
       </ConfirmAction>}
     </div>

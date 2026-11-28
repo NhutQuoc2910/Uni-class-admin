@@ -58,3 +58,8 @@ export function errorMessage(error: unknown) {
 export function responseStatus(error: unknown) {
   return axios.isAxiosError(error) ? error.response?.status : undefined
 }
+
+export function isUncertainWrite(error: unknown) {
+  const status = responseStatus(error)
+  return status === undefined || status === 408 || status >= 500
+}

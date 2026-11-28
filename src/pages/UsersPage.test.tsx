@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError } from 'axios'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { UsersPage } from './UsersPage'
 import { listUsers, setUserStatus } from '../services/userService'
@@ -52,4 +53,23 @@ it('cho tải lại để kiểm tra kết quả ghi khi mất kết nối', asy
   await actor.click(await screen.findByRole('button', { name: 'Tải lại trạng thái' }))
   expect(listUsers).toHaveBeenCalledTimes(2)
   expect(setUserStatus).toHaveBeenCalledTimes(1)
+})
+
+it('buộc tải lại trạng thái sau lỗi proxy dù đã đóng hộp xác nhận', async () => {
+  const actor = userEvent.setup()
+  const failure = new AxiosError('Gateway timeout')
+  failure.response = { status: 504, data: {} } as typeof failure.response
+  vi.mocked(setUserStatus).mockRejectedValue(failure)
+  showUsers()
+
+  await actor.click(await screen.findByRole('button', { name: 'Khóa tài khoản' }))
+  const dialog = screen.getByRole('dialog')
+  await actor.click(within(dialog).getByRole('button', { name: 'Xác nhận khóa' }))
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Chưa xác nhận được kết quả')
+  await actor.click(within(dialog).getByRole('button', { name: 'Hủy' }))
+  expect(screen.getByRole('button', { name: 'Khóa tài khoản' })).toBeDisabled()
+  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
+  expect(listUsers).toHaveBeenCalledTimes(2)
+  expect(setUserStatus).toHaveBeenCalledTimes(1)
+  expect(await screen.findByRole('button', { name: 'Khóa tài khoản' })).toBeEnabled()
 })
