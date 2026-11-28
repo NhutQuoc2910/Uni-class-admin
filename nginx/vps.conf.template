@@ -1,0 +1,14 @@
+server {
+    listen 80;
+    server_name ${ADMIN_HOSTNAME};
+    return 308 https://${ADMIN_HOSTNAME}:${ADMIN_HTTPS_PORT}$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name ${ADMIN_HOSTNAME};
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    include /etc/nginx/snippets/uniclass.conf;
+}

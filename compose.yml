@@ -1,0 +1,13 @@
+services:
+  admin-web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ADMIN_HTTP_PORT:-18081}:80"
+    networks:
+      - admin-edge
+
+networks:
+  admin-edge:
+    external: true
+    name: ${UNICLASS_EDGE_NETWORK:-uniclass-edge}
