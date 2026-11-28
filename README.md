@@ -41,7 +41,7 @@
   * Axios (REST API Client tích hợp Interceptor tự gắn JWT).
   * React Query / SWR (Caching và refetch dữ liệu tối ưu).
 * **Biểu đồ:** Recharts / Chart.js.
-* **Triển khai:** Docker Nginx image hoặc deploy tĩnh lên Cloudflare Pages/Vercel.
+* **Triển khai:** Nhóm tự triển khai trên VPS qua SSH. Dùng Docker Compose chạy Nginx để phục vụ bản build Vite và chuyển tiếp API đến Spring Boot.
 
 ---
 

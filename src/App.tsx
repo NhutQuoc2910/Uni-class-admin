@@ -1,0 +1,36 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AdminLayout } from './components/layout/AdminLayout'
+import { DashboardPage } from './pages/DashboardPage'
+import { LoginPage } from './pages/LoginPage'
+import { getSession, subscribeSession, useSession } from './services/session'
+
+function AdminRoute() {
+  const location = useLocation()
+  const session = useSession()
+  return session ? <AdminLayout /> : <Navigate to="/login" state={{ from: location.pathname }} replace />
+}
+
+export function App() {
+  const queryClient = useQueryClient()
+
+  useEffect(() => subscribeSession(() => {
+    if (!getSession()) {
+      void queryClient.cancelQueries()
+      queryClient.clear()
+    }
+  }), [queryClient])
+
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<AdminRoute />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="*" element={<div className="surface notice">
+          <h1>Không tìm thấy trang</h1><Link to="/">Về tổng quan</Link>
+        </div>} />
+      </Route>
+    </Routes>
+  )
+}
