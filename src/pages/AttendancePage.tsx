@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Clock, Eye, QrCode, ShieldOff, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Download, Eye, QrCode, ShieldOff, X } from 'lucide-react'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AttendanceSessionDrawer } from '../components/attendance/AttendanceSessionDrawer'
@@ -9,6 +9,7 @@ import { QueryState } from '../components/common/QueryState'
 import { SemesterFilter } from '../components/common/SemesterFilter'
 import { AttendancePageSkeleton, TableSkeleton } from '../components/common/Skeleton'
 import { Tabs } from '../components/common/Tabs'
+import { useCsvExport } from '../hooks/useCsvExport'
 import { errorMessage, isUncertainWrite } from '../services/api'
 import {
   closeAttendanceSession,
@@ -72,6 +73,7 @@ export function AttendancePage() {
   const [uncertainSession, setUncertainSession] = useState<AdminSession | null>(null)
   const [manualRefreshing, setManualRefreshing] = useState(false)
   const [reloadFailed, setReloadFailed] = useState(false)
+  const { exporting, exportError, exportNotice, runExport } = useCsvExport()
 
   const alertSubTabsId = useId()
   const alertTabRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -271,6 +273,16 @@ export function AttendancePage() {
             <p className="success-notice" role="status">
               {statusMessage}
             </p>
+          )}
+          {exportNotice && (
+            <p className="success-notice" role="status">
+              {exportNotice}
+            </p>
+          )}
+          {exportError && (
+            <div className="bento-card error-notice" role="alert">
+              {exportError}
+            </div>
           )}
 
           {uncertain && !confirmTarget && drawerSessionId === null && (
@@ -503,6 +515,28 @@ export function AttendancePage() {
                   <button type="submit" className="button primary">
                     Tìm kiếm
                   </button>
+                  <div className="pt-5 ml-auto">
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={exporting}
+                      onClick={() =>
+                        void runExport({
+                          url: '/admin/exports/attendance-sessions',
+                          params: {
+                            q,
+                            semester,
+                            classId: classIdFilter || undefined,
+                            status: statusFilter,
+                          },
+                          fallbackFileName: 'uniclass-attendance-sessions.csv',
+                        })
+                      }
+                    >
+                      <Download size={16} aria-hidden="true" />
+                      {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+                    </button>
+                  </div>
                 </form>
 
                 <QueryState
@@ -599,40 +633,69 @@ export function AttendancePage() {
                     <h2>Cảnh báo vắng vượt 20%</h2>
                     <p>Đánh giá theo tỷ lệ gốc trước khi làm tròn 1 chữ số thập phân.</p>
                   </div>
-                  <div
-                    className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1"
-                    role="tablist"
-                    aria-label="Phân cấp cảnh báo vắng"
-                  >
-                    {(
-                      [
-                        { id: 'classes', label: `Theo lớp (${number.format(summaryData.lowAttendanceClassCount)})` },
-                        { id: 'students', label: `Theo sinh viên (${number.format(summaryData.highAbsenceStudentCount)})` },
-                      ] as const
-                    ).map((subTab, index) => {
-                      const selected = alertMode === subTab.id
-                      return (
-                        <button
-                          key={subTab.id}
-                          ref={el => { alertTabRefs.current[index] = el }}
-                          id={`${alertSubTabsId}-subtab-${subTab.id}`}
-                          type="button"
-                          role="tab"
-                          aria-selected={selected}
-                          aria-controls={`${alertSubTabsId}-subpanel-${subTab.id}`}
-                          tabIndex={selected ? 0 : -1}
-                          onClick={() => setAlertMode(subTab.id)}
-                          onKeyDown={event => handleAlertSubTabKeyDown(event, index)}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                            selected
-                              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                              : 'text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          {subTab.label}
-                        </button>
-                      )
-                    })}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1"
+                      role="tablist"
+                      aria-label="Phân cấp cảnh báo vắng"
+                    >
+                      {(
+                        [
+                          { id: 'classes', label: `Theo lớp (${number.format(summaryData.lowAttendanceClassCount)})` },
+                          { id: 'students', label: `Theo sinh viên (${number.format(summaryData.highAbsenceStudentCount)})` },
+                        ] as const
+                      ).map((subTab, index) => {
+                        const selected = alertMode === subTab.id
+                        return (
+                          <button
+                            key={subTab.id}
+                            ref={el => { alertTabRefs.current[index] = el }}
+                            id={`${alertSubTabsId}-subtab-${subTab.id}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            aria-controls={`${alertSubTabsId}-subpanel-${subTab.id}`}
+                            tabIndex={selected ? 0 : -1}
+                            onClick={() => setAlertMode(subTab.id)}
+                            onKeyDown={event => handleAlertSubTabKeyDown(event, index)}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                              selected
+                                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                                : 'text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            {subTab.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      disabled={exporting}
+                      onClick={() =>
+                        void runExport(
+                          alertMode === 'classes'
+                            ? {
+                                url: '/admin/exports/attendance-alerts-classes',
+                                params: { semester },
+                                fallbackFileName: 'uniclass-attendance-alerts-classes.csv',
+                              }
+                            : {
+                                url: '/admin/exports/attendance-alerts-students',
+                                params: {
+                                  q: studentQuery,
+                                  semester,
+                                  classId: classIdFilter || undefined,
+                                },
+                                fallbackFileName: 'uniclass-attendance-alerts-students.csv',
+                              },
+                        )
+                      }
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+                    </button>
                   </div>
                 </div>
 

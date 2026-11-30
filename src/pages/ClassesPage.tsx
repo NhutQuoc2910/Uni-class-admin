@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Search } from 'lucide-react'
+import { Download, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Pagination } from '../components/common/Pagination'
@@ -7,6 +7,7 @@ import { QueryState } from '../components/common/QueryState'
 import { SemesterFilter } from '../components/common/SemesterFilter'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
+import { useCsvExport } from '../hooks/useCsvExport'
 import { listClasses, type ClassStatus } from '../services/classService'
 
 export function ClassesPage() {
@@ -15,6 +16,7 @@ export function ClassesPage() {
   const [page, setPage] = useState(0)
   const [semester, setSemester] = useState('')
   const [status, setStatus] = useState<ClassStatus | ''>('')
+  const { exporting, exportError, exportNotice, runExport } = useCsvExport()
   const classes = useQuery({
     queryKey: ['classes', q, semester, status, page],
     queryFn: ({ signal }) => listClasses({ q, semester, status, page }, signal),
@@ -22,6 +24,8 @@ export function ClassesPage() {
 
   return (
     <div className="page-stack">
+      {exportNotice && <p className="success-notice" role="status">{exportNotice}</p>}
+      {exportError && <div className="bento-card error-notice" role="alert">{exportError}</div>}
       <section className="bento-card overflow-hidden" aria-label="Danh sách lớp học">
         <form
           className="filters"
@@ -64,6 +68,23 @@ export function ClassesPage() {
               <option value="ARCHIVED">Đã lưu trữ</option>
             </select>
           </label>
+          <div className="pt-5 ml-auto">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={exporting}
+              onClick={() =>
+                void runExport({
+                  url: '/admin/exports/classes',
+                  params: { q, semester, status },
+                  fallbackFileName: 'uniclass-classes.csv',
+                })
+              }
+            >
+              <Download size={16} aria-hidden="true" />
+              {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+            </button>
+          </div>
         </form>
 
         <QueryState

@@ -178,3 +178,26 @@ export function AttendancePageSkeleton() {
     </div>
   )
 }
+
+export function AcademicsPageSkeleton() {
+  return (
+    <div className="page-stack" aria-busy="true" aria-label="Đang tải dữ liệu học liệu và bài tập">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {[0, 1, 2].map(i => (
+          <div key={i} className="bento-card p-5 grid gap-3">
+            <Skeleton className="h-4 w-36 rounded-md" />
+            <Skeleton className="h-8 w-24 rounded-lg" />
+            <Skeleton className="h-4 w-48 rounded-md" />
+          </div>
+        ))}
+      </div>
+      <div className="bento-card overflow-hidden">
+        <div className="p-4 flex gap-2 border-b border-[var(--border-subtle)]">
+          <Skeleton className="h-9 w-32 rounded-xl" />
+          <Skeleton className="h-9 w-44 rounded-xl" />
+        </div>
+        <TableSkeleton rows={6} cols={6} />
+      </div>
+    </div>
+  )
+}

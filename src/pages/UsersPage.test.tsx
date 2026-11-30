@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import {
   getUserDetail,
@@ -51,6 +52,10 @@ vi.mock('../services/userService', () => ({
   listUsers: vi.fn(),
   getUserDetail: vi.fn(),
   setUserStatus: vi.fn(),
+}))
+
+vi.mock('../services/exportService', () => ({
+  downloadAdminCsv: vi.fn(),
 }))
 
 function showUsers() {
@@ -239,4 +244,30 @@ it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộ
   await actor.click(within(drawer).getByRole('button', { name: 'Khóa tài khoản' }))
   await actor.click(within(screen.getByRole('dialog', { name: 'Khóa tài khoản' })).getByRole('button', { name: 'Xác nhận khóa' }))
   await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['overview'] }))
+})
+
+it('xuất CSV tài khoản theo bộ lọc đã áp dụng và hiển thị lỗi khi vượt giới hạn', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(downloadAdminCsv)
+    .mockResolvedValueOnce('uniclass-users-20261130-2100.csv')
+    .mockRejectedValueOnce(new Error('Số lượng bản ghi vượt quá giới hạn 10.000 dòng khi xuất CSV.'))
+
+  showUsers()
+  await screen.findByText('Nguyễn Gia An')
+
+  await actor.type(screen.getByLabelText('Tìm tài khoản'), 'gia an')
+  await actor.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
+  await actor.selectOptions(screen.getByLabelText('Vai trò'), 'ROLE_STUDENT')
+  await actor.type(screen.getByLabelText('Tìm tài khoản'), ' chưa submit')
+
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith({
+    url: '/admin/exports/users',
+    params: { q: 'gia an', role: 'ROLE_STUDENT', status: '' },
+    fallbackFileName: 'uniclass-users.csv',
+  })
+  expect(await screen.findByRole('status')).toHaveTextContent('uniclass-users-20261130-2100.csv')
+
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('10.000')
 })

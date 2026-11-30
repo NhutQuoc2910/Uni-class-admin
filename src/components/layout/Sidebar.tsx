@@ -1,4 +1,5 @@
 import {
+  BookOpenText,
   GraduationCap,
   LayoutGrid,
   LogOut,
@@ -20,6 +21,7 @@ const links = [
   { href: '/users', label: 'Tài khoản', Icon: UsersRound },
   { href: '/classes', label: 'Lớp học', Icon: School },
   { href: '/attendance', label: 'Điểm danh QR', Icon: QrCode },
+  { href: '/academics', label: 'Học liệu & Bài tập', Icon: BookOpenText },
 ] as const
 
 export function Sidebar({

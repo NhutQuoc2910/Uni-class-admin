@@ -317,19 +317,29 @@ export function ClassDetailPage() {
               {activeTab === 'schedules' && (
                 <div className="grid gap-4">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <article className="bento-card p-4 flex items-center gap-3">
-                      <span className="bento-icon-box"><ClipboardList size={18} aria-hidden="true" /></span>
-                      <div>
-                        <div className="text-xs text-[var(--text-secondary)]">Bài tập đã giao</div>
-                        <div className="font-mono-num text-xl font-extrabold">{number.format(course.assignmentCount ?? 0)}</div>
+                    <article className="bento-card p-4 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="bento-icon-box"><ClipboardList size={18} aria-hidden="true" /></span>
+                        <div>
+                          <div className="text-xs text-[var(--text-secondary)]">Bài tập đã giao</div>
+                          <div className="font-mono-num text-xl font-extrabold">{number.format(course.assignmentCount ?? 0)}</div>
+                        </div>
                       </div>
+                      <Link className="button secondary small" to={`/academics?tab=assignments&classId=${course.id}`}>
+                        Bài tập của lớp
+                      </Link>
                     </article>
-                    <article className="bento-card p-4 flex items-center gap-3">
-                      <span className="bento-icon-box"><BookOpen size={18} aria-hidden="true" /></span>
-                      <div>
-                        <div className="text-xs text-[var(--text-secondary)]">Học liệu & Thông báo</div>
-                        <div className="font-mono-num text-xl font-extrabold">{number.format(course.materialCount ?? 0)}</div>
+                    <article className="bento-card p-4 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="bento-icon-box"><BookOpen size={18} aria-hidden="true" /></span>
+                        <div>
+                          <div className="text-xs text-[var(--text-secondary)]">Học liệu & Thông báo</div>
+                          <div className="font-mono-num text-xl font-extrabold">{number.format(course.materialCount ?? 0)}</div>
+                        </div>
                       </div>
+                      <Link className="button secondary small" to={`/academics?tab=materials&classId=${course.id}`}>
+                        Học liệu của lớp
+                      </Link>
                     </article>
                     <article className="bento-card p-4 flex items-center gap-3">
                       <span className="bento-icon-box"><UsersRound size={18} aria-hidden="true" /></span>

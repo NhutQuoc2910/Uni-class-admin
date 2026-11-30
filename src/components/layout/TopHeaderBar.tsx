@@ -39,6 +39,12 @@ function resolveHeaderMeta(pathname: string): HeaderMeta {
       subtitle: 'Theo dõi phiên điểm danh trực tiếp, đóng phiên treo và cảnh báo vắng > 20%.',
     }
   }
+  if (pathname.startsWith('/academics')) {
+    return {
+      title: 'Học liệu & Bài tập',
+      subtitle: 'Theo dõi bài tập, tiến độ nộp/chấm điểm, học liệu và xuất báo cáo CSV.',
+    }
+  }
   return {
     title: 'Không tìm thấy trang',
     subtitle: 'Đường dẫn bạn truy cập không tồn tại trong hệ thống quản trị.',

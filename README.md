@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Mở địa chỉ Vite in trong terminal. Vite chuyển tiếp `/api/v1` đến `http://127.0.0.1:8080`. Khi backend dùng địa chỉ khác, đặt `UNICLASS_API_TARGET` lúc khởi chạy Vite. Đăng nhập bằng tài khoản `ROLE_ADMIN` của môi trường đang sử dụng.
+Mở địa chỉ Vite in trong terminal. Vite chuyển tiếp `/api/v1` đến `http://127.0.0.1:8081`. Khi backend dùng địa chỉ khác, đặt `UNICLASS_API_TARGET` lúc khởi chạy Vite. Đăng nhập bằng tài khoản `ROLE_ADMIN` của môi trường đang sử dụng.
 
 ```bash
 npm test -- --run

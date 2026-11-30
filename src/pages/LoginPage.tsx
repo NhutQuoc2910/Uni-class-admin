@@ -6,6 +6,29 @@ import { errorMessage } from '../services/api'
 import { loginAdmin } from '../services/authService'
 import { setSession, useSession } from '../services/session'
 
+const ALLOWED_REDIRECT_PATH = /^\/(?:classes(?:\/[\w-]+)?|users|attendance|academics)$/
+
+function resolveSafeRedirect(from: unknown): string {
+  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.includes('\\')) {
+    return '/'
+  }
+  for (let i = 0; i < from.length; i++) {
+    const code = from.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) {
+      return '/'
+    }
+  }
+  try {
+    const parsed = new URL(from, 'http://uniclass.local')
+    if (parsed.origin !== 'http://uniclass.local' || !ALLOWED_REDIRECT_PATH.test(parsed.pathname)) {
+      return '/'
+    }
+    return parsed.pathname + parsed.search
+  } catch {
+    return '/'
+  }
+}
+
 export function LoginPage() {
   const session = useSession()
   const location = useLocation()
@@ -17,8 +40,7 @@ export function LoginPage() {
   const [error, setError] = useState('')
 
   if (session) {
-    const from = location.state?.from
-    const destination = typeof from === 'string' && /^\/(?:classes(?:\/[\w-]+)?|users)$/.test(from) ? from : '/'
+    const destination = resolveSafeRedirect(location.state?.from)
     return <Navigate to={destination} replace />
   }
 

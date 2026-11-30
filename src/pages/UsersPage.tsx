@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Eye, Search } from 'lucide-react'
+import { Download, Eye, Search } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmAction } from '../components/common/ConfirmAction'
 import { Pagination } from '../components/common/Pagination'
@@ -7,6 +7,7 @@ import { QueryState } from '../components/common/QueryState'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { UserDetailDrawer } from '../components/users/UserDetailDrawer'
+import { useCsvExport } from '../hooks/useCsvExport'
 import { errorMessage, isUncertainWrite } from '../services/api'
 import { getSession, type AdminSession } from '../services/session'
 import {
@@ -34,6 +35,7 @@ export function UsersPage() {
   const [drawerUserId, setDrawerUserId] = useState<string | null>(null)
   const [selected, setSelected] = useState<AdminUser | null>(null)
   const [message, setMessage] = useState('')
+  const { exporting, exportError, exportNotice, runExport } = useCsvExport()
   const client = useQueryClient()
 
   const users = useQuery({
@@ -99,6 +101,8 @@ export function UsersPage() {
   return (
     <div className="page-stack">
       {message && <p className="success-notice" role="status">{message}</p>}
+      {exportNotice && <p className="success-notice" role="status">{exportNotice}</p>}
+      {exportError && <div className="bento-card error-notice" role="alert">{exportError}</div>}
       {uncertain && !selected && (
         <div className="bento-card notice" role="alert">
           <p>Hãy tải lại trạng thái trước khi đổi khóa tài khoản.</p>
@@ -161,6 +165,23 @@ export function UsersPage() {
               <option value="LOCKED">Đã khóa</option>
             </select>
           </label>
+          <div className="pt-5 ml-auto">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={exporting}
+              onClick={() =>
+                void runExport({
+                  url: '/admin/exports/users',
+                  params: { q, role, status },
+                  fallbackFileName: 'uniclass-users.csv',
+                })
+              }
+            >
+              <Download size={16} aria-hidden="true" />
+              {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+            </button>
+          </div>
         </form>
 
         <QueryState

@@ -15,6 +15,7 @@ import {
   type AdminAttendanceSessionItem,
 } from '../services/attendanceService'
 import { archiveClass, getClassDetail, type AdminClass } from '../services/classService'
+import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import {
   getUserDetail,
@@ -44,6 +45,10 @@ vi.mock('../services/attendanceService', () => ({
   closeAttendanceSession: vi.fn(),
   listClassAbsenceAlerts: vi.fn(),
   listStudentAbsenceAlerts: vi.fn(),
+}))
+
+vi.mock('../services/exportService', () => ({
+  downloadAdminCsv: vi.fn(),
 }))
 
 afterEach(() => setSession(null))
@@ -421,4 +426,60 @@ it('không bật banner 504 hay khóa nút của phiên mới nếu lỗi 504 t�
   expect(screen.queryByRole('button', { name: 'Tải lại trạng thái' })).not.toBeInTheDocument()
   const newLiveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
   expect(within(newLiveRegion).getByRole('button', { name: 'Đóng phiên' })).toBeEnabled()
+})
+
+it('không ghi thông báo hoặc lỗi xuất CSV phiên cũ sang phiên đăng nhập mới', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(listUsers).mockResolvedValue({
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    items: [
+      {
+        id: 'u1',
+        fullName: 'Nguyễn Gia An',
+        email: 'an@uit.vn',
+        studentId: '24520118',
+        lecturerId: null,
+        role: 'ROLE_STUDENT',
+        status: 'ACTIVE',
+      },
+    ],
+  })
+
+  let rejectExport!: (err: unknown) => void
+  const inFlight = new Promise<string | null>((_res, rej) => { rejectExport = rej })
+  vi.mocked(downloadAdminCsv).mockReturnValue(inFlight)
+
+  setSession({
+    token: 'old-session',
+    user: { id: 'admin', email: 'admin@example.test', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/users']}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  await screen.findByText('Nguyễn Gia An')
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  await waitFor(() => expect(downloadAdminCsv).toHaveBeenCalled())
+
+  act(() => {
+    setSession(null)
+    setSession({
+      token: 'new-session',
+      user: { id: 'admin', email: 'admin@example.test', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
+    })
+  })
+
+  await act(async () => {
+    rejectExport(new Error('Lỗi phiên cũ vượt 10.000 dòng'))
+    await inFlight.catch(() => {})
+  })
+
+  expect(screen.queryByText(/Lỗi phiên cũ/)).not.toBeInTheDocument()
 })

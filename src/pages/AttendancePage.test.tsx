@@ -15,6 +15,7 @@ import {
   type AdminAttendanceSessionItem,
   type AdminAttendanceSummary,
 } from '../services/attendanceService'
+import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import { AttendancePage } from './AttendancePage'
 
@@ -25,6 +26,10 @@ vi.mock('../services/attendanceService', () => ({
   closeAttendanceSession: vi.fn(),
   listClassAbsenceAlerts: vi.fn(),
   listStudentAbsenceAlerts: vi.fn(),
+}))
+
+vi.mock('../services/exportService', () => ({
+  downloadAdminCsv: vi.fn(),
 }))
 
 const openSession: AdminAttendanceSessionItem = {
@@ -400,4 +405,29 @@ it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộ
 
   await actor.click(inlineReload)
   await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Đóng phiên điểm danh' })).toBeEnabled())
+})
+
+it('xuất CSV đúng endpoint cho từng tab Phiên QR, Cảnh báo lớp và Cảnh báo sinh viên', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(downloadAdminCsv).mockResolvedValue('uniclass-attendance.csv')
+
+  renderAttendance()
+  await screen.findByRole('region', { name: /Phiên QR đang mở/i })
+
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/attendance-sessions',
+  }))
+
+  await actor.click(screen.getByRole('tab', { name: /Cảnh báo vắng/i }))
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/attendance-alerts-classes',
+  }))
+
+  await actor.click(screen.getByRole('tab', { name: /Theo sinh viên/i }))
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/attendance-alerts-students',
+  }))
 })

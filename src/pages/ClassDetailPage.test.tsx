@@ -145,6 +145,14 @@ it('hiển thị skeleton, tab thành viên cảnh báo vắng > 20% và lịch 
   expect(screen.getByText('Thứ 2')).toBeInTheDocument()
   expect(screen.getByText('Chủ nhật')).toBeInTheDocument()
   expect(screen.getByText('07:30 – 10:00')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Bài tập của lớp/i })).toHaveAttribute(
+    'href',
+    '/academics?tab=assignments&classId=one',
+  )
+  expect(screen.getByRole('link', { name: /Học liệu của lớp/i })).toHaveAttribute(
+    'href',
+    '/academics?tab=materials&classId=one',
+  )
 })
 
 it('cho phép khôi phục lớp đã lưu trữ và xử lý isUncertainWrite', async () => {
