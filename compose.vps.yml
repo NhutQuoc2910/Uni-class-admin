@@ -1,0 +1,13 @@
+services:
+  admin-web:
+    ports:
+      - "${ADMIN_BIND_ADDRESS:-0.0.0.0}:${ADMIN_PUBLIC_HTTP_PORT:-80}:80"
+      - "${ADMIN_BIND_ADDRESS:-0.0.0.0}:${ADMIN_HTTPS_PORT:-443}:443"
+    environment:
+      ADMIN_HOSTNAME: ${ADMIN_HOSTNAME:?Set ADMIN_HOSTNAME}
+      ADMIN_HTTPS_PORT: ${ADMIN_HTTPS_PORT:-443}
+      NGINX_ENVSUBST_FILTER: "^(ADMIN_HOSTNAME|ADMIN_HTTPS_PORT)$"
+    volumes:
+      - ./nginx/vps.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${ADMIN_TLS_FULLCHAIN:?Set ADMIN_TLS_FULLCHAIN}:/etc/nginx/tls/fullchain.pem:ro
+      - ${ADMIN_TLS_KEY:?Set ADMIN_TLS_KEY}:/etc/nginx/tls/privkey.pem:ro

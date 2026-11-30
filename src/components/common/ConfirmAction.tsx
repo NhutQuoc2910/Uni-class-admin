@@ -1,0 +1,50 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+
+export function ConfirmAction({ title, children, confirmLabel, error, pending, uncertain, onConfirm, onDismiss, onRefresh }: {
+  title: string
+  children: ReactNode
+  confirmLabel: string
+  error: string
+  pending: boolean
+  uncertain: boolean
+  onConfirm: () => void
+  onDismiss: () => void
+  onRefresh: () => void
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    return () => {
+      if (typeof dialog.close === 'function') dialog.close()
+      else dialog.removeAttribute('open')
+    }
+  }, [])
+
+  return (
+    <dialog ref={dialogRef} className="confirm-dialog" aria-labelledby={titleId} onCancel={event => {
+      event.preventDefault()
+      if (!pending) onDismiss()
+    }}>
+      <h2 id={titleId}>{title}</h2>
+      <p className="dialog-description">{children}</p>
+      {error && <p className="error-text" role="alert">
+        {uncertain ? 'Chưa xác nhận được kết quả. Hãy tải lại trạng thái trước khi thực hiện tiếp.' : error}
+      </p>}
+      <div className="dialog-actions">
+        <button type="button" className="button secondary" disabled={pending} onClick={onDismiss}>Hủy</button>
+        {uncertain ? (
+          <button type="button" className="button primary" disabled={pending} onClick={onRefresh}>Tải lại trạng thái</button>
+        ) : (
+          <button type="button" className="button primary" disabled={pending} onClick={onConfirm}>
+            {pending ? 'Đang xử lý…' : confirmLabel}
+          </button>
+        )}
+      </div>
+    </dialog>
+  )
+}
