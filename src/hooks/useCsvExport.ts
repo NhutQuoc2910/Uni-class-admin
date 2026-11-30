@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { downloadAdminCsv } from '../services/exportService'
 import { getSession } from '../services/session'
 
@@ -6,6 +6,10 @@ export function useCsvExport<K extends string = string>() {
   const [exportingKey, setExportingKey] = useState<K | null>(null)
   const [exportError, setExportError] = useState('')
   const [exportNotice, setExportNotice] = useState('')
+  const clearExportFeedback = useCallback(() => {
+    setExportError('')
+    setExportNotice('')
+  }, [])
 
   async function runExport(
     options: {
@@ -16,8 +20,7 @@ export function useCsvExport<K extends string = string>() {
     key: K = 'default' as K,
   ) {
     const sentSession = getSession()
-    setExportError('')
-    setExportNotice('')
+    clearExportFeedback()
     setExportingKey(key)
     try {
       const fileName = await downloadAdminCsv(options)
@@ -40,10 +43,7 @@ export function useCsvExport<K extends string = string>() {
     exportingKey,
     exportError,
     exportNotice,
-    clearExportFeedback: () => {
-      setExportError('')
-      setExportNotice('')
-    },
+    clearExportFeedback,
     runExport,
   }
 }

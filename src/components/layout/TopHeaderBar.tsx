@@ -2,13 +2,14 @@ import { Menu, Moon, Sun } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { useTheme } from '../../context/ThemeContext'
 import { useSession } from '../../services/session'
+import { readAdminView, resolveAdminGroup } from './adminNavigation'
 
 interface HeaderMeta {
   title: string
   subtitle: string
 }
 
-function resolveHeaderMeta(pathname: string): HeaderMeta {
+function resolveHeaderMeta(pathname: string, search: string): HeaderMeta {
   if (pathname === '/') {
     return {
       title: 'Tổng quan hệ thống',
@@ -33,17 +34,10 @@ function resolveHeaderMeta(pathname: string): HeaderMeta {
       subtitle: 'Xem danh sách học phần, sĩ số và trạng thái lưu trữ.',
     }
   }
-  if (pathname.startsWith('/attendance')) {
-    return {
-      title: 'Điểm danh QR',
-      subtitle: 'Theo dõi phiên điểm danh trực tiếp, đóng phiên treo và cảnh báo vắng > 20%.',
-    }
-  }
-  if (pathname.startsWith('/academics')) {
-    return {
-      title: 'Học liệu & Bài tập',
-      subtitle: 'Theo dõi bài tập, tiến độ nộp/chấm điểm, học liệu và xuất báo cáo CSV.',
-    }
+  const group = resolveAdminGroup(pathname)
+  if (group) {
+    const [first, second] = group.pages
+    return readAdminView(new URLSearchParams(search), first.id, second.id) === second.id ? second : first
   }
   return {
     title: 'Không tìm thấy trang',
@@ -59,10 +53,10 @@ function getInitials(fullName?: string): string {
 }
 
 export function TopHeaderBar({ onOpenMobile }: { onOpenMobile: () => void }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { theme, toggleTheme } = useTheme()
   const session = useSession()
-  const meta = resolveHeaderMeta(pathname)
+  const meta = resolveHeaderMeta(pathname, search)
   const isDark = theme === 'dark'
 
   return (
@@ -76,9 +70,9 @@ export function TopHeaderBar({ onOpenMobile }: { onOpenMobile: () => void }) {
         >
           <Menu size={18} aria-hidden="true" />
         </button>
-        <div>
-          <h1>{meta.title}</h1>
-          <p className="topbar-subtitle">{meta.subtitle}</p>
+        <div className="min-w-0">
+          <h1 className="truncate">{meta.title}</h1>
+          <p className="topbar-subtitle truncate">{meta.subtitle}</p>
         </div>
       </div>
 
@@ -92,7 +86,7 @@ export function TopHeaderBar({ onOpenMobile }: { onOpenMobile: () => void }) {
           className="theme-switch"
           onClick={toggleTheme}
         >
-          <span className="theme-switch-thumb">
+          <span className={`theme-switch-thumb ${isDark ? 'is-dark' : ''}`.trim()}>
             {isDark ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
           </span>
           <span className="text-xs font-bold pr-1.5 hidden sm:inline">

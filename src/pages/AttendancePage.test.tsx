@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   closeAttendanceSession,
@@ -118,10 +118,16 @@ function renderAttendance(initialEntry = '/attendance') {
     <MemoryRouter initialEntries={[initialEntry]}>
       <QueryClientProvider client={client}>
         <AttendancePage />
+        <Link to="/attendance?tab=alerts">Mở cảnh báo qua URL</Link>
+        <LocationSearch />
       </QueryClientProvider>
     </MemoryRouter>,
   )
   return client
+}
+
+function LocationSearch() {
+  return <output data-testid="attendance-search">{useLocation().search}</output>
 }
 
 beforeEach(() => {
@@ -192,19 +198,18 @@ afterEach(() => {
   setSession(null)
 })
 
-it('hiển thị AttendancePageSkeleton khi đang tải rồi render KPI, thẻ LIVE và bảng phiên', async () => {
+it('hiển thị bộ lọc và bảng LIVE trong lúc thống kê đang tải', async () => {
   let resolveSummary!: (val: AdminAttendanceSummary) => void
   vi.mocked(getAttendanceSummary).mockReturnValueOnce(new Promise(res => { resolveSummary = res }))
 
   renderAttendance()
-  expect(screen.getByRole('status', { name: 'Đang tải dữ liệu' })).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByRole('combobox', { name: 'Trạng thái' })).toBeInTheDocument()
+  expect(await screen.findByRole('cell', { name: /LIVE/ })).toBeInTheDocument()
+  expect(screen.getAllByRole('table')).toHaveLength(1)
 
   resolveSummary(sampleSummary)
-
-  expect((await screen.findAllByText('90%')).length).toBeGreaterThanOrEqual(1)
-  expect(screen.getAllByText('Mở > 2 giờ').length).toBeGreaterThanOrEqual(1)
-  expect(screen.getByText(/Tự cập nhật mỗi 15 giây/)).toBeInTheDocument()
-  expect(screen.getAllByText('NT118').length).toBeGreaterThanOrEqual(1)
+  expect(await screen.findByText('1 phiên đang mở')).toBeInTheDocument()
+  expect(screen.getByText('4 phiên đã chốt')).toBeInTheDocument()
 })
 
 it('mở Drawer chi tiết phiên xác minh 3 lớp, lọc Có mặt/Vắng, bảo vệ Escape và đóng phiên làm mới toàn bộ cache', async () => {
@@ -218,8 +223,8 @@ it('mở Drawer chi tiết phiên xác minh 3 lớp, lọc Có mặt/Vắng, b�
   const client = renderAttendance()
   const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
 
-  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
-  const detailBtn = within(liveRegion).getByRole('button', { name: 'Chi tiết' })
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  const detailBtn = within(liveRow).getByRole('button', { name: 'Chi tiết' })
   await actor.click(detailBtn)
 
   const drawer = await screen.findByRole('dialog', { name: /Chi tiết phiên điểm danh/i })
@@ -242,7 +247,6 @@ it('mở Drawer chi tiết phiên xác minh 3 lớp, lọc Có mặt/Vắng, b�
 
   for (const key of [
     'attendance-summary',
-    'attendance-open-sessions',
     'attendance-sessions',
     'attendance-alerts',
     'overview',
@@ -257,7 +261,7 @@ it('mở Drawer chi tiết phiên xác minh 3 lớp, lọc Có mặt/Vắng, b�
   await waitFor(() => expect(detailBtn).toHaveFocus())
 })
 
-it('tự động polling mỗi 15 giây làm biến mất thẻ LIVE khi giảng viên đóng phiên trên Android và dừng poll Drawer khi CLOSED', async () => {
+it('tự động polling mỗi 15 giây cập nhật trạng thái LIVE trong bảng khi giảng viên đóng phiên trên Android và dừng poll Drawer khi CLOSED', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
@@ -294,18 +298,18 @@ it('tự động polling mỗi 15 giây làm biến mất thẻ LIVE khi giảng
 
   renderAttendance()
 
-  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
-  await actor.click(within(liveRegion).getByRole('button', { name: 'Chi tiết' }))
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Chi tiết' }))
   await screen.findByText('00:11:22:33:44:55')
   const detailCallsAfterOpen = vi.mocked(getAttendanceSessionDetail).mock.calls.length
 
-  // Lecturer closes session on Android -> next 15s polling cycle removes LIVE card & updates Drawer to CLOSED
+  // Lecturer closes session on Android -> next 15s polling cycle updates the LIVE row & updates Drawer to CLOSED
   closedOnBackend = true
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100)
   })
 
-  await waitFor(() => expect(screen.queryByRole('region', { name: /Phiên QR đang mở/i })).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('row', { name: /LIVE/ })).not.toBeInTheDocument())
   const detailCallsWhenClosed = vi.mocked(getAttendanceSessionDetail).mock.calls.length
   expect(detailCallsWhenClosed).toBeGreaterThan(detailCallsAfterOpen)
 
@@ -316,34 +320,25 @@ it('tự động polling mỗi 15 giây làm biến mất thẻ LIVE khi giảng
   expect(vi.mocked(getAttendanceSessionDetail).mock.calls.length).toBe(detailCallsWhenClosed)
 })
 
-it('chuyển Tab Cảnh báo vắng > 20% (Theo lớp / Theo sinh viên) bằng bàn phím và hiển thị tỷ số gốc', async () => {
+it('mở cảnh báo qua URL và đổi góc xem bằng bàn phím, giữ tỷ số gốc', async () => {
   const actor = userEvent.setup()
   renderAttendance()
-
-  const sessionsTab = await screen.findByRole('tab', { name: /Phiên điểm danh/i })
-  const alertsTab = screen.getByRole('tab', { name: /Cảnh báo vắng > 20%/i })
-
-  sessionsTab.focus()
-  await actor.keyboard('{ArrowRight}')
-
-  expect(alertsTab).toHaveFocus()
-  expect(alertsTab).toHaveAttribute('aria-selected', 'true')
+  await screen.findByRole('table')
+  await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
   expect(await screen.findByRole('link', { name: /SE104/ })).toHaveAttribute('href', '/classes/class-2')
   expect(screen.getByText(/2\.001\/10\.000|2001\/10000/)).toBeInTheDocument()
+  expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
 
-  const studentSubTab = screen.getByRole('tab', { name: /Theo sinh viên/i })
-  const classSubTab = screen.getByRole('tab', { name: /Theo lớp/i })
-  classSubTab.focus()
-  await actor.keyboard('{ArrowRight}')
-
-  expect(studentSubTab).toHaveFocus()
-  expect(studentSubTab).toHaveAttribute('aria-selected', 'true')
+  const view = screen.getByRole('combobox', { name: 'Xem theo' })
+  view.focus()
+  await actor.keyboard('{Enter}{ArrowDown}{Enter}')
+  expect(view).toHaveFocus()
   expect(await screen.findByText('Trần Bình')).toBeInTheDocument()
   expect(screen.getByText('24520002')).toBeInTheDocument()
   expect(screen.getByText(/7\.999\/10\.000|7999\/10000/)).toBeInTheDocument()
 })
 
-it('hiển thị nút tải lại trạng thái ngoài trang khi đóng từ thẻ LIVE gặp 504 và chỉ mở khóa nút khi mọi truy vấn tải lại thành công', async () => {
+it('hiển thị nút tải lại trạng thái ngoài trang khi đóng từ dòng LIVE gặp 504 và chỉ mở khóa nút khi mọi truy vấn tải lại thành công', async () => {
   const actor = userEvent.setup()
   const timeoutFailure = new AxiosError('Gateway timeout')
   timeoutFailure.response = { status: 504, data: {} } as typeof timeoutFailure.response
@@ -351,8 +346,8 @@ it('hiển thị nút tải lại trạng thái ngoài trang khi đóng từ th�
 
   renderAttendance()
 
-  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
-  await actor.click(within(liveRegion).getByRole('button', { name: 'Đóng phiên' }))
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
   const confirm = screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })
   await actor.click(within(confirm).getByRole('button', { name: 'Xác nhận đóng phiên' }))
   await within(confirm).findByRole('alert')
@@ -389,8 +384,8 @@ it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộ
 
   renderAttendance()
 
-  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
-  await actor.click(within(liveRegion).getByRole('button', { name: 'Chi tiết' }))
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Chi tiết' }))
   const drawer = await screen.findByRole('dialog', { name: /Chi tiết phiên điểm danh/i })
   await within(drawer).findByText('00:11:22:33:44:55')
 
@@ -412,22 +407,68 @@ it('xuất CSV đúng endpoint cho từng tab Phiên QR, Cảnh báo lớp và C
   vi.mocked(downloadAdminCsv).mockResolvedValue('uniclass-attendance.csv')
 
   renderAttendance()
-  await screen.findByRole('region', { name: /Phiên QR đang mở/i })
+  await screen.findByRole('table')
 
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
     url: '/admin/exports/attendance-sessions',
   }))
 
-  await actor.click(screen.getByRole('tab', { name: /Cảnh báo vắng/i }))
+  await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
     url: '/admin/exports/attendance-alerts-classes',
   }))
 
-  await actor.click(screen.getByRole('tab', { name: /Theo sinh viên/i }))
+  await actor.click(screen.getByRole('combobox', { name: 'Xem theo' }))
+  await actor.click(screen.getByRole('option', { name: 'Sinh viên' }))
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
     url: '/admin/exports/attendance-alerts-students',
   }))
+})
+
+it('hiển thị bộ lọc Học kỳ trong thanh bộ lọc và lọc lại danh sách điểm danh khi đổi học kỳ', async () => {
+  const actor = userEvent.setup()
+  renderAttendance('/attendance?classId=class-1&semester=HK1')
+
+  const list = screen.getByRole('region', { name: 'Danh sách phiên điểm danh QR' })
+  expect(within(list).getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('HK1')
+
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(screen.getByRole('option', { name: 'HK2' }))
+
+  await waitFor(() => {
+    expect(getAttendanceSummary).toHaveBeenCalledWith('HK2', expect.any(AbortSignal))
+    expect(listAttendanceSessions).toHaveBeenCalledWith(
+      expect.objectContaining({ semester: 'HK2', classId: 'class-1' }),
+      expect.any(AbortSignal),
+    )
+  })
+})
+
+it('lấy học kỳ từ danh sách cảnh báo nếu thống kê không tải được', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(getAttendanceSummary).mockRejectedValue(new Error('Không tải được thống kê'))
+  renderAttendance('/attendance?tab=alerts')
+  await screen.findByRole('link', { name: 'SE104' })
+
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(screen.getByRole('option', { name: 'HK2' }))
+  await waitFor(() => expect(listClassAbsenceAlerts).toHaveBeenCalledWith(
+    expect.objectContaining({ semester: 'HK2' }),
+    expect.any(AbortSignal),
+  ))
+})
+
+it('xóa lọc lớp trong cảnh báo sinh viên và giữ góc xem trên URL', async () => {
+  const actor = userEvent.setup()
+  renderAttendance('/attendance?tab=alerts&classId=class-2')
+  expect(await screen.findByText('Trần Bình')).toBeInTheDocument()
+  await actor.click(screen.getByRole('button', { name: 'Bỏ lọc lớp' }))
+
+  expect(screen.getByRole('combobox', { name: 'Xem theo' })).toHaveTextContent('Sinh viên')
+  const params = new URLSearchParams(screen.getByTestId('attendance-search').textContent ?? '')
+  expect(params.has('classId')).toBe(false)
+  expect(params.get('view')).toBe('students')
 })
