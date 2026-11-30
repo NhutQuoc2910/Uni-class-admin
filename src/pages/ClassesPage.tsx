@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Download, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { CustomSelect } from '../components/common/CustomSelect'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
 import { SemesterFilter } from '../components/common/SemesterFilter'
@@ -54,20 +55,19 @@ export function ClassesPage() {
               setPage(0)
             }}
           />
-          <label className="field">
-            Trạng thái
-            <select
-              value={status}
-              onChange={event => {
-                setStatus(event.target.value as ClassStatus | '')
-                setPage(0)
-              }}
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="ACTIVE">Đang hoạt động</option>
-              <option value="ARCHIVED">Đã lưu trữ</option>
-            </select>
-          </label>
+          <CustomSelect
+            label="Trạng thái"
+            value={status}
+            options={[
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'ACTIVE', label: 'Đang hoạt động' },
+              { value: 'ARCHIVED', label: 'Đã lưu trữ' },
+            ]}
+            onChange={nextStatus => {
+              setStatus(nextStatus as ClassStatus | '')
+              setPage(0)
+            }}
+          />
           <div className="pt-5 ml-auto">
             <button
               type="button"
@@ -114,10 +114,10 @@ export function ClassesPage() {
                           <small>{course.name}</small>
                         </Link>
                       </th>
-                      <td className="font-mono-num">{course.semester}</td>
+                      <td className="font-mono-num cell-nowrap">{course.semester}</td>
                       <td>{course.lecturerName}</td>
-                      <td className="font-mono-num">{course.memberCount}</td>
-                      <td><StatusBadge status={course.status} /></td>
+                      <td className="font-mono-num cell-nowrap">{course.memberCount}</td>
+                      <td className="cell-nowrap"><StatusBadge status={course.status} /></td>
                     </tr>
                   ))}
                 </tbody>

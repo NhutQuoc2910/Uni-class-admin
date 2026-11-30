@@ -28,14 +28,14 @@ export function ScheduleHeatmapCard({ cells }: { cells: ScheduleHeatmapCell[] })
   }
 
   return (
-    <section className="bento-card p-5 flex flex-col justify-between gap-4" aria-labelledby="heatmap-title">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+    <section className="bento-card p-5 flex flex-col justify-between gap-4 overflow-hidden min-w-0" aria-labelledby="heatmap-title">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span className="bento-icon-box">
             <CalendarDays size={18} aria-hidden="true" />
           </span>
-          <div>
-            <h2 id="heatmap-title">Mật độ lịch học</h2>
+          <div className="min-w-0">
+            <h2 id="heatmap-title" className="truncate">Mật độ lịch học</h2>
             <p className="text-xs text-[var(--text-secondary)]">Số lớp đang hoạt động theo thứ & ca</p>
           </div>
         </div>

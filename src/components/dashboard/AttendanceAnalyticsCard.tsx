@@ -65,14 +65,14 @@ export function AttendanceAnalyticsCard({
   }))
 
   return (
-    <section className="bento-card overflow-hidden" aria-labelledby="attendance-title">
+    <section className="bento-card overflow-hidden min-w-0" aria-labelledby="attendance-title">
       <div className="section-heading">
-        <div>
+        <div className="min-w-0">
           <h2 id="attendance-title">Phân tích chuyên cần</h2>
           <p>Xu hướng 14 ngày gần nhất và tỷ lệ có mặt theo từng lớp.</p>
         </div>
 
-        <div className="flex flex-wrap items-end gap-2.5">
+        <div className="flex flex-wrap items-end gap-2.5 min-w-0">
           <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1" role="tablist" aria-label="Chế độ biểu đồ chuyên cần">
             {chartTabs.map((tab, index) => {
               const selected = chartTab === tab.id

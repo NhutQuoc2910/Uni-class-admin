@@ -150,6 +150,8 @@ describe('LoginPage redirect preservation', () => {
     )
 
     expect(screen.getByTestId('current-url')).toHaveTextContent('/login')
+    expect(screen.getByRole('heading', { name: 'Đăng nhập quản trị viên' })).toBeInTheDocument()
+    expect(screen.queryByText(/Sử dụng tài khoản có vai trò Quản trị viên/)).not.toBeInTheDocument()
 
     await actor.type(screen.getByLabelText('Email'), 'admin@uniclass.app')
     await actor.type(screen.getByLabelText('Mật khẩu'), 'Admin@123')

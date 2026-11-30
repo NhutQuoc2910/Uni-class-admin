@@ -287,12 +287,12 @@ export function ClassDetailPage() {
                                   <b>{member.fullName}</b>
                                   <small className="font-mono-num">{member.email}</small>
                                 </th>
-                                <td className="font-mono-num">{member.studentCode || '—'}</td>
-                                <td className="font-mono-num">{formatDate(member.joinedAt)}</td>
-                                <td className="font-mono-num">
+                                <td className="font-mono-num cell-nowrap">{member.studentCode || '—'}</td>
+                                <td className="font-mono-num cell-nowrap">{formatDate(member.joinedAt)}</td>
+                                <td className="font-mono-num cell-nowrap">
                                   {number.format(member.presentCount)}/{number.format(member.eligibleSessionCount)}
                                 </td>
-                                <td>
+                                <td className="cell-nowrap">
                                   <div className="flex items-center gap-2">
                                     <span className="font-mono-num font-bold">
                                       {member.absenceRate === null ? '—' : `${number.format(member.absenceRate)}%`}
@@ -373,12 +373,12 @@ export function ClassDetailPage() {
                           <tbody>
                             {schedules.map(item => (
                               <tr key={item.id}>
-                                <td className="font-bold">{DAY_NAMES[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`}</td>
-                                <td className="font-mono-num">
+                                <td className="font-bold cell-nowrap">{DAY_NAMES[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`}</td>
+                                <td className="font-mono-num cell-nowrap">
                                   {formatTimeShort(item.startTime)} – {formatTimeShort(item.endTime)}
                                 </td>
-                                <td className="font-mono-num">{item.room || course.room || '—'}</td>
-                                <td className="font-mono-num">
+                                <td className="font-mono-num cell-nowrap">{item.room || course.room || '—'}</td>
+                                <td className="font-mono-num cell-nowrap">
                                   {formatDate(item.startDate)} → {formatDate(item.endDate)}
                                 </td>
                               </tr>

@@ -80,28 +80,23 @@ export function LoginPage() {
 
       <div className="bento-card login-panel">
         <div className="login-hero">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
               <span className="brand-mark">
                 <GraduationCap size={21} aria-hidden="true" />
               </span>
-              <div>
-                <div className="text-lg font-extrabold tracking-tight">UniClass</div>
-                <div className="text-xs text-[#9BA8AB]">Hệ thống quản lý lớp học & điểm danh QR</div>
-              </div>
+              <span className="text-lg font-extrabold tracking-tight">UniClass</span>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#C5BAC4] px-2.5 py-1 text-[11px] font-bold text-[#06141B]">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#C5BAC4] px-2.5 py-1 text-[11px] font-bold text-[#06141B]">
               <ShieldCheck size={12} aria-hidden="true" />
               Admin Portal
             </span>
           </div>
+          <p className="login-tagline">Hệ thống quản lý lớp học &amp; <span className="whitespace-nowrap">điểm danh QR</span></p>
         </div>
 
         <div className="login-body">
-          <h1>Đăng nhập quản trị</h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Sử dụng tài khoản có vai trò Quản trị viên để truy cập cổng điều hành.
-          </p>
+          <h1>Đăng nhập quản trị viên</h1>
 
           <form onSubmit={submit} className="login-form">
             <label className="field">

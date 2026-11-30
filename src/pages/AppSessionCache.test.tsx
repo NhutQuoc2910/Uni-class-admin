@@ -105,7 +105,7 @@ it('xóa dữ liệu quản trị khi hết phiên dù yêu cầu lưu trữ tr�
   await actor.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận lưu trữ' }))
   await waitFor(() => expect(archiveClass).toHaveBeenCalled())
   act(() => setSession(null))
-  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị viên' })).toBeInTheDocument()
   await act(async () => {
     respond({ ...course, status: 'ARCHIVED' })
     await inFlight
@@ -167,7 +167,7 @@ it('không ghi ngược dữ liệu tài khoản vào cache khi khóa tài kho�
   await waitFor(() => expect(setUserStatus).toHaveBeenCalled())
 
   act(() => setSession(null))
-  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị viên' })).toBeInTheDocument()
 
   await act(async () => {
     respond({ ...account, status: 'LOCKED' })
@@ -354,8 +354,8 @@ it('không ghi thông báo hoặc làm mới cache phiên mới khi closeAttenda
     </QueryClientProvider>,
   )
 
-  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
-  await actor.click(within(liveRegion).getByRole('button', { name: 'Đóng phiên' }))
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
   await actor.click(within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })).getByRole('button', { name: 'Xác nhận đóng phiên' }))
   await waitFor(() => expect(closeAttendanceSession).toHaveBeenCalled())
 
@@ -400,8 +400,8 @@ it('không bật banner 504 hay khóa nút của phiên mới nếu lỗi 504 t�
     </QueryClientProvider>,
   )
 
-  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
-  await actor.click(within(liveRegion).getByRole('button', { name: 'Đóng phiên' }))
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
   await actor.click(within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })).getByRole('button', { name: 'Xác nhận đóng phiên' }))
   await waitFor(() => expect(closeAttendanceSession).toHaveBeenCalled())
 
@@ -424,8 +424,8 @@ it('không bật banner 504 hay khóa nút của phiên mới nếu lỗi 504 t�
 
   expect(invalidateSpy).not.toHaveBeenCalled()
   expect(screen.queryByRole('button', { name: 'Tải lại trạng thái' })).not.toBeInTheDocument()
-  const newLiveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
-  expect(within(newLiveRegion).getByRole('button', { name: 'Đóng phiên' })).toBeEnabled()
+  const newLiveRow = await screen.findByRole('row', { name: /LIVE/ })
+  expect(within(newLiveRow).getByRole('button', { name: 'Đóng phiên' })).toBeEnabled()
 })
 
 it('không ghi thông báo hoặc lỗi xuất CSV phiên cũ sang phiên đăng nhập mới', async () => {

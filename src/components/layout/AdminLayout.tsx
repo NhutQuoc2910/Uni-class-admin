@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar, SIDEBAR_STORAGE_KEY } from './Sidebar'
 import { TopHeaderBar } from './TopHeaderBar'
 
@@ -15,6 +15,7 @@ function readSidebarCollapsed(): boolean {
 export function AdminLayout() {
   const [collapsed, setCollapsed] = useState<boolean>(readSidebarCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
 
   function toggleCollapse() {
     setCollapsed(prev => {
@@ -39,7 +40,9 @@ export function AdminLayout() {
       <div className="workspace">
         <TopHeaderBar onOpenMobile={() => setMobileOpen(true)} />
         <main className="workspace-content" id="main-content">
-          <Outlet />
+          <div key={location.pathname} className="page-transition">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

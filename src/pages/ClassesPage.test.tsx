@@ -62,8 +62,10 @@ it('xuất CSV danh sách lớp học theo bộ lọc tìm kiếm, học kỳ v�
 
   await actor.type(screen.getByLabelText('Tìm lớp'), 'NT118')
   await actor.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
-  await actor.selectOptions(screen.getByLabelText('Học kỳ'), '2026-2027 HK1')
-  await actor.selectOptions(screen.getByLabelText('Trạng thái'), 'ACTIVE')
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(screen.getByRole('option', { name: '2026-2027 HK1' }))
+  await actor.click(screen.getByRole('combobox', { name: 'Trạng thái' }))
+  await actor.click(screen.getByRole('option', { name: 'Đang hoạt động' }))
 
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(downloadAdminCsv).toHaveBeenCalledWith({

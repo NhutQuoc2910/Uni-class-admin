@@ -1,11 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  BookOpen,
-  ClipboardList,
   Download,
   ExternalLink,
   Eye,
-  FileCheck2,
   Megaphone,
   Search,
   X,
@@ -13,11 +10,13 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AssignmentDetailDrawer } from '../components/academics/AssignmentDetailDrawer'
+import { CustomSelect } from '../components/common/CustomSelect'
+import { ActiveClassFilter, ListSummary } from '../components/common/ListFilters'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
 import { SemesterFilter } from '../components/common/SemesterFilter'
-import { AcademicsPageSkeleton, TableSkeleton } from '../components/common/Skeleton'
-import { Tabs } from '../components/common/Tabs'
+import { TableSkeleton } from '../components/common/Skeleton'
+import { readAdminView } from '../components/layout/adminNavigation'
 import {
   getAcademicsSummary,
   getAssignmentDetail,
@@ -30,8 +29,6 @@ import {
 import { useCsvExport } from '../hooks/useCsvExport'
 
 const number = new Intl.NumberFormat('vi-VN')
-
-type AcademicsTab = 'assignments' | 'materials'
 
 function formatDateTime(iso?: string | null): string {
   if (!iso) return '—'
@@ -152,7 +149,7 @@ function MaterialAnnouncementDrawer({
 
 export function AcademicsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeTab: AcademicsTab = searchParams.get('tab') === 'materials' ? 'materials' : 'assignments'
+  const activeTab = readAdminView(searchParams, 'assignments', 'materials')
   const classIdFilter = searchParams.get('classId') ?? ''
   const semester = searchParams.get('semester') ?? ''
 
@@ -170,6 +167,8 @@ export function AcademicsPage() {
   const [drawerAssignmentId, setDrawerAssignmentId] = useState<string | null>(null)
   const [announcementDrawerItem, setAnnouncementDrawerItem] = useState<AdminMaterialItem | null>(null)
   const { exportingKey, exportError, exportNotice, clearExportFeedback, runExport } = useCsvExport<'assignments' | 'materials'>()
+
+  useEffect(() => clearExportFeedback(), [activeTab, clearExportFeedback])
 
   const summary = useQuery({
     queryKey: ['academics-summary', semester, classIdFilter],
@@ -216,23 +215,12 @@ export function AcademicsPage() {
   })
 
   const availableSemesters =
-    assignments.data?.availableSemesters ?? materials.data?.availableSemesters ?? []
+    (activeTab === 'assignments' ? assignments.data : materials.data)?.availableSemesters ?? []
 
   function updateSearchParam(mutator: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams)
     mutator(next)
     setSearchParams(next, { replace: true })
-  }
-
-  function handleTabChange(nextTab: AcademicsTab) {
-    clearExportFeedback()
-    updateSearchParam(next => {
-      if (nextTab === 'assignments') {
-        next.delete('tab')
-      } else {
-        next.set('tab', nextTab)
-      }
-    })
   }
 
   function handleSemesterChange(nextSemester: string) {
@@ -287,22 +275,34 @@ export function AcademicsPage() {
     )
   }
 
+  const commonFilters = (
+    <SemesterFilter semesters={availableSemesters} value={semester} onChange={handleSemesterChange} />
+  )
+  const summaryData = summary.data
+  const listSummary = (
+    <ListSummary
+      label="Thống kê học liệu và bài tập"
+      pending={summary.isPending}
+      error={!summaryData && summary.isError}
+      onRetry={() => void summary.refetch()}
+    >
+      {summaryData && (activeTab === 'assignments' ? <>
+        <strong>{number.format(summaryData.assignmentCount)} bài tập</strong>
+        <span>{summaryData.submissionRate === null
+          ? 'Chưa có dữ liệu nộp bài'
+          : `${number.format(summaryData.submissionRate)}% lượt nộp`}</span>
+        {summaryData.gradingRate !== null && <span>{number.format(summaryData.gradingRate)}% đã chấm</span>}
+        <span>{number.format(summaryData.ungradedSubmissionCount)} lượt nộp chờ chấm</span>
+      </> : <>
+        <strong>{number.format(summaryData.fileMaterialCount)} tệp học liệu</strong>
+        <span>{number.format(summaryData.announcementCount)} thông báo</span>
+        <span>{number.format(summaryData.urgentAnnouncementCount)} thông báo khẩn</span>
+      </>)}
+    </ListSummary>
+  )
+
   return (
     <div className="page-stack">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {classIdFilter && (
-            <div className="bento-card px-3.5 py-2 flex items-center gap-2 text-sm">
-              <span>Đang lọc theo một lớp học phần</span>
-              <button type="button" className="button secondary small" onClick={clearClassFilter}>
-                Bỏ lọc lớp
-              </button>
-            </div>
-          )}
-        </div>
-        <SemesterFilter semesters={availableSemesters} value={semester} onChange={handleSemesterChange} />
-      </div>
-
       {exportError && (
         <div className="bento-card error-notice" role="alert">
           {exportError}
@@ -314,377 +314,300 @@ export function AcademicsPage() {
         </p>
       )}
 
-      <QueryState
-        loading={summary.isPending}
-        error={summary.error}
-        retry={() => void summary.refetch()}
-        skeleton={<AcademicsPageSkeleton />}
-      >
-        {summary.data && (
-          <>
-            <section className="grid grid-cols-1 md:grid-cols-3 gap-4" aria-label="Tóm tắt học liệu và bài tập">
-              <article className="bento-card p-5 grid gap-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[var(--text-secondary)]">Bài tập &amp; Tiến độ nộp</span>
-                  <span className="bento-icon-box"><ClipboardList size={18} aria-hidden="true" /></span>
-                </div>
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono-num text-3xl font-extrabold text-[var(--text-primary)]">
-                    {summary.data.submissionRate === null ? '—' : `${number.format(summary.data.submissionRate)}%`}
-                  </span>
-                  <span className="text-sm text-[var(--text-secondary)] font-mono-num">
-                    {number.format(summary.data.enrolledSubmittedCount)}/{number.format(summary.data.expectedSubmissionCount)} lượt nộp
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)] font-mono-num">
-                  {number.format(summary.data.assignmentCount)} bài tập · {number.format(summary.data.openAssignmentCount)} còn hạn ·{' '}
-                  {number.format(summary.data.overdueAssignmentCount)} quá hạn
-                </p>
-              </article>
-
-              <article className="bento-card p-5 grid gap-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[var(--text-secondary)]">Chấm điểm &amp; Tồn đọng</span>
-                  <span className="bento-icon-box"><FileCheck2 size={18} aria-hidden="true" /></span>
-                </div>
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono-num text-3xl font-extrabold text-[var(--text-primary)]">
-                    {summary.data.gradingRate === null ? '—' : `${number.format(summary.data.gradingRate)}%`}
-                  </span>
-                  <span className="text-sm text-[var(--text-secondary)] font-mono-num">
-                    {number.format(summary.data.gradedFileSubmissionCount)}/{number.format(summary.data.actualSubmissionCount)} bài đã chấm
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)] font-mono-num">
-                  {number.format(summary.data.ungradedSubmissionCount)} chờ chấm ·{' '}
-                  {number.format(summary.data.directGradedCount)} chấm trực tiếp
-                </p>
-              </article>
-
-              <article className="bento-card p-5 grid gap-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[var(--text-secondary)]">Học liệu &amp; Thông báo</span>
-                  <span className="bento-icon-box"><BookOpen size={18} aria-hidden="true" /></span>
-                </div>
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono-num text-3xl font-extrabold text-[var(--text-primary)]">
-                    {number.format(summary.data.materialCount)}
-                  </span>
-                  <span className="text-sm text-[var(--text-secondary)]">mục đã đăng</span>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)] font-mono-num">
-                  {number.format(summary.data.fileMaterialCount)} tệp học liệu ·{' '}
-                  {number.format(summary.data.announcementCount)} thông báo ({number.format(summary.data.urgentAnnouncementCount)} khẩn)
-                </p>
-              </article>
-            </section>
-
-            <Tabs
-              ariaLabel="Danh mục học liệu và bài tập"
-              active={activeTab}
-              onChange={handleTabChange}
-              tabs={[
-                { id: 'assignments', label: 'Bài tập', badge: summary.data.assignmentCount },
-                { id: 'materials', label: 'Học liệu & Thông báo', badge: summary.data.materialCount },
+      {activeTab === 'assignments' && (
+        <section className="bento-card overflow-hidden" aria-label="Danh sách bài tập">
+          <form
+            className="filters module-filters"
+            onSubmit={event => {
+              event.preventDefault()
+              setAssignQuery(assignDraft.trim())
+              setAssignPage(0)
+            }}
+          >
+            <label className="field search-field">
+              Tìm bài tập
+              <input
+                value={assignDraft}
+                onChange={event => setAssignDraft(event.target.value)}
+                placeholder="Tiêu đề bài tập, mã lớp hoặc giảng viên"
+              />
+            </label>
+            <button type="submit" className="button secondary">
+              <Search size={16} aria-hidden="true" /> Tìm kiếm
+            </button>
+            {commonFilters}
+            <CustomSelect
+              label="Hạn nộp"
+              value={assignStatus}
+              options={[
+                { value: '', label: 'Tất cả trạng thái' },
+                { value: 'OPEN', label: 'Còn hạn' },
+                { value: 'OVERDUE', label: 'Quá hạn' },
               ]}
+              onChange={nextStatus => {
+                setAssignStatus(nextStatus as AssignmentStatus | '')
+                setAssignPage(0)
+              }}
+            />
+            <CustomSelect
+              label="Chấm điểm"
+              value={hasUngraded ? 'pending' : ''}
+              options={[
+                { value: '', label: 'Tất cả' },
+                { value: 'pending', label: 'Có bài chờ chấm' },
+              ]}
+              onChange={value => {
+                setHasUngraded(value === 'pending')
+                setAssignPage(0)
+              }}
+            />
+            <button
+              type="button"
+              className="button secondary module-export"
+              disabled={exportingKey !== null}
+              onClick={() => void handleExport('assignments')}
             >
-              {activeTab === 'assignments' && (
-                <section className="bento-card overflow-hidden" aria-label="Danh sách bài tập">
-                  <form
-                    className="filters"
-                    onSubmit={event => {
-                      event.preventDefault()
-                      setAssignQuery(assignDraft.trim())
-                      setAssignPage(0)
-                    }}
-                  >
-                    <label className="field search-field">
-                      Tìm bài tập
-                      <input
-                        value={assignDraft}
-                        onChange={event => setAssignDraft(event.target.value)}
-                        placeholder="Tiêu đề bài tập, mã lớp hoặc giảng viên"
-                      />
-                    </label>
-                    <button type="submit" className="button secondary">
-                      <Search size={16} aria-hidden="true" /> Tìm kiếm
-                    </button>
-                    <label className="field">
-                      Hạn nộp
-                      <select
-                        value={assignStatus}
-                        onChange={event => {
-                          setAssignStatus(event.target.value as AssignmentStatus | '')
-                          setAssignPage(0)
-                        }}
-                      >
-                        <option value="">Tất cả trạng thái</option>
-                        <option value="OPEN">Còn hạn</option>
-                        <option value="OVERDUE">Quá hạn</option>
-                      </select>
-                    </label>
-                    <label className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)] pt-5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={hasUngraded}
-                        onChange={event => {
-                          setHasUngraded(event.target.checked)
-                          setAssignPage(0)
-                        }}
-                      />
-                      <span>Chỉ hiện bài có bài chờ chấm</span>
-                    </label>
-                    <div className="pt-5 ml-auto">
-                      <button
-                        type="button"
-                        className="button secondary"
-                        disabled={exportingKey !== null}
-                        onClick={() => void handleExport('assignments')}
-                      >
-                        <Download size={16} aria-hidden="true" />
-                        {exportingKey === 'assignments' ? 'Đang xuất...' : 'Xuất CSV'}
-                      </button>
-                    </div>
-                  </form>
+              <Download size={16} aria-hidden="true" />
+              {exportingKey === 'assignments' ? 'Đang xuất...' : 'Xuất CSV'}
+            </button>
+            {classIdFilter && <ActiveClassFilter onClear={clearClassFilter} />}
+          </form>
+          {listSummary}
 
-                  <QueryState
-                    loading={assignments.isPending}
-                    error={assignments.error}
-                    retry={() => void assignments.refetch()}
-                    skeleton={<TableSkeleton rows={6} cols={6} />}
-                  >
-                    {assignments.data?.items.length ? (
-                      <>
-                        <div className="table-scroll">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th scope="col">Lớp học</th>
-                                <th scope="col">Bài tập</th>
-                                <th scope="col">Hạn nộp</th>
-                                <th scope="col">Nộp bài</th>
-                                <th scope="col">Chấm điểm</th>
-                                <th scope="col">Thao tác</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {assignments.data.items.map(item => (
-                                <tr key={item.id}>
-                                  <td>
-                                    <Link to={`/classes/${item.classId}`} className="grid">
-                                      <b className="font-mono-num">{item.classCode}</b>
-                                      <small>{item.className}</small>
-                                    </Link>
-                                  </td>
-                                  <th scope="row">
-                                    <b>{item.title}</b>
-                                    <small>{item.lecturerName || '—'}</small>
-                                  </th>
-                                  <td>
-                                    <div className="font-mono-num">{formatDateTime(item.deadline)}</div>
-                                    <span className={`status-badge ${item.status === 'OPEN' ? 'active' : 'neutral'}`}>
-                                      {item.status === 'OPEN' ? 'Còn hạn' : 'Quá hạn'}
-                                    </span>
-                                  </td>
-                                  <td className="font-mono-num">
-                                    <div>
-                                      <b>{number.format(item.enrolledSubmittedCount)}/{number.format(item.expectedCount)}</b>{' '}
-                                      ({item.submissionRate === null ? '—' : `${number.format(item.submissionRate)}%`})
-                                    </div>
-                                    <small className="text-[var(--text-secondary)]">
-                                      {number.format(item.onTimeSubmittedCount)} đúng hạn · {number.format(item.lateSubmittedCount)} trễ
-                                    </small>
-                                  </td>
-                                  <td className="font-mono-num">
-                                    <div>
-                                      <b>{item.gradingRate === null ? '—' : `${number.format(item.gradingRate)}%`}</b>
-                                      {item.averageScore !== null ? ` · TB ${number.format(item.averageScore)}` : ''}
-                                    </div>
-                                    <small className="text-[var(--text-secondary)]">
-                                      {number.format(item.ungradedSubmissionCount)} chờ chấm
-                                    </small>
-                                  </td>
-                                  <td>
-                                    <button
-                                      type="button"
-                                      className="button secondary small"
-                                      onClick={() => setDrawerAssignmentId(item.id)}
+          <QueryState
+            loading={assignments.isPending}
+            error={assignments.error}
+            retry={() => void assignments.refetch()}
+            skeleton={<TableSkeleton rows={6} cols={6} />}
+          >
+            {assignments.data?.items.length ? (
+              <>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Lớp học</th>
+                        <th scope="col">Bài tập</th>
+                        <th scope="col">Hạn nộp</th>
+                        <th scope="col">Nộp bài</th>
+                        <th scope="col">Chấm điểm</th>
+                        <th scope="col">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {assignments.data.items.map(item => (
+                        <tr key={item.id}>
+                          <td>
+                            <Link to={`/classes/${item.classId}`} className="grid">
+                              <b className="font-mono-num">{item.classCode}</b>
+                              <small>{item.className}</small>
+                            </Link>
+                          </td>
+                          <th scope="row">
+                            <b>{item.title}</b>
+                            <small>{item.lecturerName || '—'}</small>
+                          </th>
+                          <td className="cell-nowrap">
+                            <div className="font-mono-num">{formatDateTime(item.deadline)}</div>
+                            <span className={`status-badge ${item.status === 'OPEN' ? 'active' : 'neutral'}`}>
+                              {item.status === 'OPEN' ? 'Còn hạn' : 'Quá hạn'}
+                            </span>
+                          </td>
+                          <td className="font-mono-num cell-nowrap">
+                            <div>
+                              <b>{number.format(item.enrolledSubmittedCount)}/{number.format(item.expectedCount)}</b>{' '}
+                              ({item.submissionRate === null ? '—' : `${number.format(item.submissionRate)}%`})
+                            </div>
+                            <small className="text-[var(--text-secondary)]">
+                              {number.format(item.onTimeSubmittedCount)} đúng hạn · {number.format(item.lateSubmittedCount)} trễ
+                            </small>
+                          </td>
+                          <td className="font-mono-num cell-nowrap">
+                            <div>
+                              <b>{item.gradingRate === null ? '—' : `${number.format(item.gradingRate)}%`}</b>
+                              {item.averageScore !== null ? ` · TB ${number.format(item.averageScore)}` : ''}
+                            </div>
+                            <small className="text-[var(--text-secondary)]">
+                              {number.format(item.ungradedSubmissionCount)} chờ chấm
+                            </small>
+                          </td>
+                          <td className="cell-nowrap">
+                            <button
+                              type="button"
+                              className="button secondary small"
+                              onClick={() => setDrawerAssignmentId(item.id)}
+                            >
+                              <Eye size={14} aria-hidden="true" /> Xem chi tiết
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination data={assignments.data} onPage={setAssignPage} />
+              </>
+            ) : (
+              <p className="notice">Không có bài tập nào khớp bộ lọc hiện tại.</p>
+            )}
+          </QueryState>
+        </section>
+      )}
+
+      {activeTab === 'materials' && (
+        <section className="bento-card overflow-hidden" aria-label="Danh sách học liệu và thông báo">
+          <form
+            className="filters module-filters"
+            onSubmit={event => {
+              event.preventDefault()
+              setMaterialQuery(materialDraft.trim())
+              setMaterialPage(0)
+            }}
+          >
+            <label className="field search-field">
+              Tìm học liệu hoặc thông báo
+              <input
+                value={materialDraft}
+                onChange={event => setMaterialDraft(event.target.value)}
+                placeholder="Tiêu đề, mã lớp hoặc giảng viên"
+              />
+            </label>
+            <button type="submit" className="button secondary">
+              <Search size={16} aria-hidden="true" /> Tìm kiếm
+            </button>
+            {commonFilters}
+            <CustomSelect
+              label="Loại nội dung"
+              value={materialCategory}
+              options={[
+                { value: '', label: 'Tất cả' },
+                { value: 'FILE', label: 'Tệp học liệu' },
+                { value: 'ANNOUNCEMENT', label: 'Thông báo thường' },
+                { value: 'URGENT_ANNOUNCEMENT', label: 'Thông báo khẩn' },
+              ]}
+              onChange={nextCategory => {
+                setMaterialCategory(nextCategory as MaterialCategory | '')
+                setMaterialPage(0)
+              }}
+            />
+            <button
+              type="button"
+              className="button secondary module-export"
+              disabled={exportingKey !== null}
+              onClick={() => void handleExport('materials')}
+            >
+              <Download size={16} aria-hidden="true" />
+              {exportingKey === 'materials' ? 'Đang xuất...' : 'Xuất CSV'}
+            </button>
+            {classIdFilter && <ActiveClassFilter onClear={clearClassFilter} />}
+          </form>
+          {listSummary}
+
+          <QueryState
+            loading={materials.isPending}
+            error={materials.error}
+            retry={() => void materials.refetch()}
+            skeleton={<TableSkeleton rows={6} cols={6} />}
+          >
+            {materials.data?.items.length ? (
+              <>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Lớp học</th>
+                        <th scope="col">Tiêu đề</th>
+                        <th scope="col">Phân loại</th>
+                        <th scope="col">Định dạng</th>
+                        <th scope="col">Ngày đăng</th>
+                        <th scope="col">Nội dung / Tệp</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {materials.data.items.map(item => {
+                        const host = extractHost(item.downloadUrl)
+                        return (
+                          <tr key={item.id}>
+                            <td>
+                              <Link to={`/classes/${item.classId}`} className="grid">
+                                <b className="font-mono-num">{item.classCode}</b>
+                                <small>{item.className}</small>
+                              </Link>
+                            </td>
+                            <th scope="row">
+                              <b>{item.title}</b>
+                              <small>{item.lecturerName || '—'}</small>
+                            </th>
+                            <td className="cell-nowrap">
+                              <span
+                                className={`status-badge ${
+                                  item.category === 'URGENT_ANNOUNCEMENT'
+                                    ? 'locked'
+                                    : item.category === 'ANNOUNCEMENT'
+                                      ? 'neutral'
+                                      : 'active'
+                                }`}
+                              >
+                                {item.category === 'URGENT_ANNOUNCEMENT'
+                                  ? 'Thông báo khẩn'
+                                  : item.category === 'ANNOUNCEMENT'
+                                    ? 'Thông báo'
+                                    : 'Tệp'}
+                              </span>
+                            </td>
+                            <td className="font-mono-num cell-nowrap">
+                              {item.category === 'FILE' ? item.fileType : 'Thông báo'}
+                            </td>
+                            <td className="font-mono-num cell-nowrap">{formatDateTime(item.createdAt)}</td>
+                            <td className="cell-nowrap">
+                              {item.category === 'FILE' ? (
+                                item.downloadUrl ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <a
+                                      href={item.downloadUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="button secondary small inline-flex items-center gap-1.5"
                                     >
-                                      <Eye size={14} aria-hidden="true" /> Xem chi tiết
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                        <Pagination data={assignments.data} onPage={setAssignPage} />
-                      </>
-                    ) : (
-                      <p className="notice">Không có bài tập nào khớp bộ lọc hiện tại.</p>
-                    )}
-                  </QueryState>
-                </section>
-              )}
-
-              {activeTab === 'materials' && (
-                <section className="bento-card overflow-hidden" aria-label="Danh sách học liệu và thông báo">
-                  <form
-                    className="filters"
-                    onSubmit={event => {
-                      event.preventDefault()
-                      setMaterialQuery(materialDraft.trim())
-                      setMaterialPage(0)
-                    }}
-                  >
-                    <label className="field search-field">
-                      Tìm học liệu hoặc thông báo
-                      <input
-                        value={materialDraft}
-                        onChange={event => setMaterialDraft(event.target.value)}
-                        placeholder="Tiêu đề, mã lớp hoặc giảng viên"
-                      />
-                    </label>
-                    <button type="submit" className="button secondary">
-                      <Search size={16} aria-hidden="true" /> Tìm kiếm
-                    </button>
-                    <label className="field">
-                      Phân loại
-                      <select
-                        value={materialCategory}
-                        onChange={event => {
-                          setMaterialCategory(event.target.value as MaterialCategory | '')
-                          setMaterialPage(0)
-                        }}
-                      >
-                        <option value="">Tất cả</option>
-                        <option value="FILE">Tệp học liệu</option>
-                        <option value="ANNOUNCEMENT">Thông báo thường</option>
-                        <option value="URGENT_ANNOUNCEMENT">Thông báo khẩn</option>
-                      </select>
-                    </label>
-                    <div className="pt-5 ml-auto">
-                      <button
-                        type="button"
-                        className="button secondary"
-                        disabled={exportingKey !== null}
-                        onClick={() => void handleExport('materials')}
-                      >
-                        <Download size={16} aria-hidden="true" />
-                        {exportingKey === 'materials' ? 'Đang xuất...' : 'Xuất CSV'}
-                      </button>
-                    </div>
-                  </form>
-
-                  <QueryState
-                    loading={materials.isPending}
-                    error={materials.error}
-                    retry={() => void materials.refetch()}
-                    skeleton={<TableSkeleton rows={6} cols={5} />}
-                  >
-                    {materials.data?.items.length ? (
-                      <>
-                        <div className="table-scroll">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th scope="col">Lớp học</th>
-                                <th scope="col">Tiêu đề</th>
-                                <th scope="col">Phân loại</th>
-                                <th scope="col">Định dạng</th>
-                                <th scope="col">Ngày đăng</th>
-                                <th scope="col">Nội dung / Tệp</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {materials.data.items.map(item => {
-                                const host = extractHost(item.downloadUrl)
-                                return (
-                                  <tr key={item.id}>
-                                    <td>
-                                      <Link to={`/classes/${item.classId}`} className="grid">
-                                        <b className="font-mono-num">{item.classCode}</b>
-                                        <small>{item.className}</small>
-                                      </Link>
-                                    </td>
-                                    <th scope="row">
-                                      <b>{item.title}</b>
-                                      <small>{item.lecturerName || '—'}</small>
-                                    </th>
-                                    <td>
-                                      <span
-                                        className={`status-badge ${
-                                          item.category === 'URGENT_ANNOUNCEMENT'
-                                            ? 'locked'
-                                            : item.category === 'ANNOUNCEMENT'
-                                              ? 'neutral'
-                                              : 'active'
-                                        }`}
-                                      >
-                                        {item.category === 'URGENT_ANNOUNCEMENT'
-                                          ? 'Thông báo khẩn'
-                                          : item.category === 'ANNOUNCEMENT'
-                                            ? 'Thông báo'
-                                            : 'Tệp'}
+                                      <ExternalLink size={14} aria-hidden="true" />
+                                      Mở tệp
+                                    </a>
+                                    {item.externalLink && (
+                                      <span className="status-badge neutral">
+                                        Liên kết ngoài{host ? ` (${host})` : ''}
                                       </span>
-                                    </td>
-                                    <td className="font-mono-num">
-                                      {item.category === 'FILE' ? item.fileType : 'Thông báo'}
-                                    </td>
-                                    <td className="font-mono-num">{formatDateTime(item.createdAt)}</td>
-                                    <td>
-                                      {item.category === 'FILE' ? (
-                                        item.downloadUrl ? (
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            <a
-                                              href={item.downloadUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="button secondary small inline-flex items-center gap-1.5"
-                                            >
-                                              <ExternalLink size={14} aria-hidden="true" />
-                                              Mở tệp
-                                            </a>
-                                            {item.externalLink && (
-                                              <span className="status-badge neutral">
-                                                Liên kết ngoài{host ? ` (${host})` : ''}
-                                              </span>
-                                            )}
-                                          </div>
-                                        ) : (
-                                          <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                                            Liên kết không hợp lệ
-                                          </span>
-                                        )
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          className="button secondary small inline-flex items-center gap-1.5"
-                                          onClick={() => setAnnouncementDrawerItem(item)}
-                                        >
-                                          <Megaphone size={14} aria-hidden="true" />
-                                          Xem nội dung
-                                        </button>
-                                      )}
-                                    </td>
-                                  </tr>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                                    Liên kết không hợp lệ
+                                  </span>
                                 )
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                        <Pagination data={materials.data} onPage={setMaterialPage} />
-                      </>
-                    ) : (
-                      <p className="notice">Không có học liệu hay thông báo nào khớp bộ lọc hiện tại.</p>
-                    )}
-                  </QueryState>
-                </section>
-              )}
-            </Tabs>
-          </>
-        )}
-      </QueryState>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="button secondary small inline-flex items-center gap-1.5"
+                                  onClick={() => setAnnouncementDrawerItem(item)}
+                                >
+                                  <Megaphone size={14} aria-hidden="true" />
+                                  Xem nội dung
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination data={materials.data} onPage={setMaterialPage} />
+              </>
+            ) : (
+              <p className="notice">Không có học liệu hay thông báo nào khớp bộ lọc hiện tại.</p>
+            )}
+          </QueryState>
+        </section>
+      )}
 
       {drawerAssignmentId && (
         <AssignmentDetailDrawer

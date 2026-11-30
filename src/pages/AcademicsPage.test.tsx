@@ -227,21 +227,22 @@ beforeEach(() => {
 
 afterEach(() => setSession(null))
 
-it('hiển thị AcademicsPageSkeleton khi đang tải rồi đồng bộ KPI, Tab Bài tập, Drawer và Xuất CSV', async () => {
+it('hiển thị bộ lọc và bảng trước khi tải xong thống kê, lọc chờ chấm và xuất CSV', async () => {
   const actor = userEvent.setup()
   let resolveSummary!: (v: AdminAcademicsSummary) => void
   vi.mocked(getAcademicsSummary).mockReturnValueOnce(new Promise(res => { resolveSummary = res }))
 
   renderAcademics('/academics')
-  expect(screen.getByLabelText('Đang tải dữ liệu học liệu và bài tập')).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByRole('combobox', { name: 'Học kỳ' })).toBeInTheDocument()
+  expect(await screen.findByText('Bài tập lớn Android')).toBeInTheDocument()
+  expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
 
   resolveSummary(sampleSummary)
+  expect(await screen.findByText(/75% lượt nộp/)).toBeInTheDocument()
+  expect(screen.getByText(/6 lượt nộp chờ chấm/)).toBeInTheDocument()
 
-  expect(await screen.findByText('Bài tập lớn Android')).toBeInTheDocument()
-  expect(screen.getByText('75%')).toBeInTheDocument()
-  expect(screen.getByText('62,5%')).toBeInTheDocument()
-
-  await actor.click(screen.getByRole('checkbox', { name: /chờ chấm/i }))
+  await actor.click(screen.getByRole('combobox', { name: 'Chấm điểm' }))
+  await actor.click(screen.getByRole('option', { name: 'Có bài chờ chấm' }))
   await waitFor(() => {
     expect(vi.mocked(listAssignments).mock.calls.some(([params]) => params.hasUngraded === true)).toBe(true)
   })
@@ -299,4 +300,17 @@ it('đọc tab và classId trực tiếp từ URL, lọc đồng bộ KPI + bả
 
   await actor.click(screen.getByRole('button', { name: /Bỏ lọc lớp/i }))
   expect(screen.getByTestId('location-search')).not.toHaveTextContent('classId=')
+
+  const list = screen.getByRole('region', { name: 'Danh sách học liệu và thông báo' })
+  expect(within(list).getByRole('combobox', { name: 'Học kỳ' })).toBeInTheDocument()
+  expect(within(list).getByRole('combobox', { name: 'Loại nội dung' })).toBeInTheDocument()
+
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(screen.getByRole('option', { name: '2026-2027 HK1' }))
+  await waitFor(() => {
+    expect(getAcademicsSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ semester: '2026-2027 HK1' }),
+      expect.any(AbortSignal),
+    )
+  })
 })
