@@ -5,14 +5,34 @@ const number = new Intl.NumberFormat('vi-VN')
 
 export default function AttendanceChart({ rows }: { rows: AttendanceRow[] }) {
   return (
-    <div className="chart-area" aria-label="Biểu đồ tỷ lệ chuyên cần" role="img">
-      <ResponsiveContainer width="100%" height={Math.max(185, rows.length * 34 + 45)}>
-        <BarChart data={rows} layout="vertical" margin={{ top: 6, right: 20 }}>
-          <CartesianGrid horizontal={false} stroke="var(--line)" />
-          <XAxis type="number" domain={[0, 100]} tickFormatter={value => value + '%'} fontSize={12} tick={{ fill: 'var(--muted)' }} />
-          <YAxis type="category" dataKey="classCode" width={98} fontSize={12} tick={{ fill: 'var(--muted)' }} />
-          <Tooltip formatter={value => [number.format(Number(value)) + '%', 'Có mặt']} />
-          <Bar dataKey="attendanceRate" fill="var(--rich-slate-blue)" maxBarSize={19} radius={[0, 5, 5, 0]} />
+    <div className="p-4 min-w-0" aria-label="Biểu đồ tỷ lệ chuyên cần theo lớp" role="img">
+      <ResponsiveContainer width="100%" height={Math.max(195, rows.length * 34 + 42)}>
+        <BarChart data={rows} layout="vertical" margin={{ top: 6, right: 20, left: 4, bottom: 4 }}>
+          <CartesianGrid horizontal={false} stroke="var(--border-subtle)" />
+          <XAxis
+            type="number"
+            domain={[0, 100]}
+            tickFormatter={value => `${value}%`}
+            fontSize={12}
+            tick={{ fill: 'var(--text-secondary)' }}
+          />
+          <YAxis
+            type="category"
+            dataKey="classCode"
+            width={92}
+            fontSize={12}
+            tick={{ fill: 'var(--text-secondary)' }}
+          />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              borderRadius: '10px',
+              color: 'var(--text-primary)',
+            }}
+            formatter={value => [`${number.format(Number(value))}%`, 'Có mặt']}
+          />
+          <Bar dataKey="attendanceRate" fill="var(--accent-primary)" maxBarSize={18} radius={[0, 6, 6, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

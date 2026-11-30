@@ -1,42 +1,46 @@
-import { GraduationCap, LayoutGrid, LogOut, School, UsersRound } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router-dom'
-import { setSession, useSession } from '../../services/session'
+import { useState } from 'react'
+import { Outlet } from 'react-router-dom'
+import { Sidebar, SIDEBAR_STORAGE_KEY } from './Sidebar'
+import { TopHeaderBar } from './TopHeaderBar'
 
-const links = [
-  { href: '/', label: 'Tổng quan', Icon: LayoutGrid },
-  { href: '/users', label: 'Tài khoản', Icon: UsersRound },
-  { href: '/classes', label: 'Lớp học', Icon: School },
-]
+function readSidebarCollapsed(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'collapsed'
+  } catch {
+    return false
+  }
+}
 
 export function AdminLayout() {
-  const session = useSession()
+  const [collapsed, setCollapsed] = useState<boolean>(readSidebarCollapsed)
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  function toggleCollapse() {
+    setCollapsed(prev => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? 'collapsed' : 'expanded')
+      } catch {
+        // Ignore storage error
+      }
+      return next
+    })
+  }
 
   return (
-    <div className="admin-layout">
-      <aside className="sidebar">
-        <NavLink className="brand" to="/">
-          <span className="brand-mark"><GraduationCap size={21} aria-hidden="true" /></span>
-          <span>Uni-Class <small>Quản trị</small></span>
-        </NavLink>
-        <nav className="primary-nav" aria-label="Điều hướng quản trị">
-          {links.map(({ href, label, Icon }) => (
-            <NavLink key={href} to={href} end={href === '/'}>
-              <Icon size={17} aria-hidden="true" /><span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
-      </aside>
+    <div className={`admin-shell ${collapsed ? 'is-collapsed' : ''}`.trim()}>
+      <Sidebar
+        collapsed={collapsed}
+        onToggleCollapse={toggleCollapse}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
       <div className="workspace">
-        <header className="topbar">
-          <span className="topbar-title">Cổng quản trị</span>
-          <div className="topbar-account">
-            <span>{session?.user.fullName}</span>
-            <button className="button secondary small" type="button" onClick={() => setSession(null)}>
-              <LogOut size={16} aria-hidden="true" /> Đăng xuất
-            </button>
-          </div>
-        </header>
-        <main className="workspace-content" id="main-content"><Outlet /></main>
+        <TopHeaderBar onOpenMobile={() => setMobileOpen(true)} />
+        <main className="workspace-content" id="main-content">
+          <Outlet />
+        </main>
       </div>
     </div>
   )

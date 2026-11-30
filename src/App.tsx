@@ -33,8 +33,8 @@ export function App() {
         <Route path="users" element={<UsersPage />} />
         <Route path="classes" element={<ClassesPage />} />
         <Route path="classes/:id" element={<ClassDetailPage />} />
-        <Route path="*" element={<div className="surface notice">
-          <h1>Không tìm thấy trang</h1><Link to="/">Về tổng quan</Link>
+        <Route path="*" element={<div className="bento-card notice">
+          <h2>Không tìm thấy trang</h2><Link className="button secondary small" to="/">Về tổng quan</Link>
         </div>} />
       </Route>
     </Routes>

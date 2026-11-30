@@ -8,8 +8,22 @@ export interface AdminUser {
   fullName: string
   email: string
   studentId?: string | null
+  lecturerId?: string | null
   role: UserRole
   status: UserStatus
+}
+
+export interface AdminUserDetail extends AdminUser {
+  phone?: string | null
+  faculty?: string | null
+  cohort?: string | null
+  educationProgram?: string | null
+  academicDegree?: string | null
+  academicRank?: string | null
+  position?: string | null
+  createdAt?: string | null
+  enrolledClassCount: number
+  teachingClassCount: number
 }
 
 interface UserFilters {
@@ -27,6 +41,17 @@ export function listUsers(filters: UserFilters, signal?: AbortSignal) {
   })
 }
 
+export function getUserDetail(id: string, signal?: AbortSignal) {
+  return request<AdminUserDetail>({
+    url: `/admin/users/${encodeURIComponent(id)}`,
+    signal,
+  })
+}
+
 export function setUserStatus(id: string, status: UserStatus) {
-  return request<AdminUser>({ method: 'PUT', url: '/admin/users/' + encodeURIComponent(id) + '/status', data: { status } })
+  return request<AdminUser>({
+    method: 'PUT',
+    url: `/admin/users/${encodeURIComponent(id)}/status`,
+    data: { status },
+  })
 }

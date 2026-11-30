@@ -1,33 +1,83 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setSession } from '../services/session'
+import {
+  getUserDetail,
+  listUsers,
+  setUserStatus,
+  type AdminUser,
+  type AdminUserDetail,
+} from '../services/userService'
 import { UsersPage } from './UsersPage'
-import { listUsers, setUserStatus } from '../services/userService'
 
-const account = { id: 'u1', fullName: 'Nguyễn Gia An', email: 'an@example.test',
-  studentId: '24520118', role: 'ROLE_STUDENT', status: 'ACTIVE' } as const
+const account: AdminUser = {
+  id: 'u1',
+  fullName: 'Nguyễn Gia An',
+  email: 'an@example.test',
+  studentId: '24520118',
+  lecturerId: null,
+  role: 'ROLE_STUDENT',
+  status: 'ACTIVE',
+}
+
+const lecturerAccount: AdminUser = {
+  id: 'u2',
+  fullName: 'TS. Trần Minh',
+  email: 'minh@uniclass.app',
+  studentId: null,
+  lecturerId: 'GV009',
+  role: 'ROLE_LECTURER',
+  status: 'ACTIVE',
+}
+
+const studentDetail: AdminUserDetail = {
+  ...account,
+  phone: '0909123456',
+  faculty: 'Kỹ thuật Phần mềm',
+  cohort: 'K19',
+  educationProgram: 'Chính quy',
+  academicDegree: null,
+  academicRank: null,
+  position: null,
+  createdAt: '2026-09-01T00:00:00Z',
+  enrolledClassCount: 4,
+  teachingClassCount: 0,
+}
 
 vi.mock('../services/userService', () => ({
   listUsers: vi.fn(),
+  getUserDetail: vi.fn(),
   setUserStatus: vi.fn(),
 }))
 
 function showUsers() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <UsersPage />
-  </QueryClientProvider>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <UsersPage />
+    </QueryClientProvider>,
+  )
+  return client
 }
 
 beforeEach(() => {
   vi.resetAllMocks()
+  setSession({
+    token: 'local-session',
+    user: { id: 'admin', email: 'admin@uniclass.app', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
+  })
   vi.mocked(listUsers).mockResolvedValue({ page: 0, size: 20, totalElements: 1, items: [account] })
+  vi.mocked(getUserDetail).mockResolvedValue(studentDetail)
 })
+
+afterEach(() => setSession(null))
 
 it('đổi trạng thái tài khoản sau xác nhận và tải lại danh sách', async () => {
   const actor = userEvent.setup()
-  const locked = { ...account, status: 'LOCKED' } as const
+  const locked: AdminUser = { ...account, status: 'LOCKED' }
   vi.mocked(setUserStatus).mockImplementation(async () => {
     vi.mocked(listUsers).mockResolvedValue({ page: 0, size: 20, totalElements: 1, items: [locked] })
     return locked
@@ -72,4 +122,121 @@ it('buộc tải lại trạng thái sau lỗi proxy dù đã đóng hộp xác 
   expect(listUsers).toHaveBeenCalledTimes(2)
   expect(setUserStatus).toHaveBeenCalledTimes(1)
   expect(await screen.findByRole('button', { name: 'Khóa tài khoản' })).toBeEnabled()
+})
+
+it('hiển thị MGV trực tiếp từ danh sách, mở Drawer Digital ID và đồng bộ khi khóa', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(listUsers).mockResolvedValue({
+    page: 0,
+    size: 20,
+    totalElements: 2,
+    items: [account, lecturerAccount],
+  })
+  const lockedStudent: AdminUser = { ...account, status: 'LOCKED' }
+  vi.mocked(setUserStatus).mockImplementation(async () => {
+    vi.mocked(listUsers).mockResolvedValue({
+      page: 0,
+      size: 20,
+      totalElements: 2,
+      items: [lockedStudent, lecturerAccount],
+    })
+    vi.mocked(getUserDetail).mockResolvedValue({ ...studentDetail, status: 'LOCKED' })
+    return lockedStudent
+  })
+
+  showUsers()
+
+  expect(await screen.findByText('GV009')).toBeInTheDocument()
+  expect(screen.getByPlaceholderText('Tên, email, MSSV hoặc MGV')).toBeInTheDocument()
+  expect(getUserDetail).not.toHaveBeenCalled()
+
+  const detailButtons = screen.getAllByRole('button', { name: 'Chi tiết' })
+  await actor.click(detailButtons[0])
+
+  const drawer = await screen.findByRole('dialog', { name: /Hồ sơ tài khoản/i })
+  expect(await within(drawer).findByText('Kỹ thuật Phần mềm')).toBeInTheDocument()
+  expect(within(drawer).getByText('0909123456')).toBeInTheDocument()
+
+  await actor.click(within(drawer).getByRole('button', { name: 'Khóa tài khoản' }))
+  const confirmDialog = screen.getByRole('dialog', { name: 'Khóa tài khoản' })
+  await actor.click(within(confirmDialog).getByRole('button', { name: 'Xác nhận khóa' }))
+
+  expect(await within(drawer).findByText('Đã khóa')).toBeInTheDocument()
+  expect(within(drawer).getByRole('button', { name: 'Mở khóa tài khoản' })).toBeInTheDocument()
+})
+
+it('tải lại cả danh sách và Drawer đang mở khi isUncertainWrite xảy ra', async () => {
+  const actor = userEvent.setup()
+  const failure = new AxiosError('Gateway timeout')
+  failure.response = { status: 504, data: {} } as typeof failure.response
+  vi.mocked(setUserStatus).mockRejectedValue(failure)
+
+  showUsers()
+
+  await actor.click(await screen.findByRole('button', { name: 'Chi tiết' }))
+  const drawer = await screen.findByRole('dialog', { name: /Hồ sơ tài khoản/i })
+  await within(drawer).findByText('Kỹ thuật Phần mềm')
+
+  await actor.click(within(drawer).getByRole('button', { name: 'Khóa tài khoản' }))
+  const confirmDialog = screen.getByRole('dialog', { name: 'Khóa tài khoản' })
+  await actor.click(within(confirmDialog).getByRole('button', { name: 'Xác nhận khóa' }))
+  await actor.click(within(confirmDialog).getByRole('button', { name: 'Tải lại trạng thái' }))
+
+  expect(listUsers).toHaveBeenCalledTimes(2)
+  expect(getUserDetail).toHaveBeenCalledTimes(2)
+})
+
+it('không đóng Drawer khi nhấn Escape lúc ConfirmAction đang mở và khôi phục focus khi đóng Drawer', async () => {
+  const actor = userEvent.setup()
+  showUsers()
+
+  const trigger = await screen.findByRole('button', { name: 'Chi tiết' })
+  await actor.click(trigger)
+
+  const drawer = await screen.findByRole('dialog', { name: /Hồ sơ tài khoản/i })
+  await within(drawer).findByText('Kỹ thuật Phần mềm')
+  expect(within(drawer).getByRole('button', { name: 'Đóng hồ sơ' })).toHaveFocus()
+
+  await actor.click(within(drawer).getByRole('button', { name: 'Khóa tài khoản' }))
+  expect(screen.getByRole('dialog', { name: 'Khóa tài khoản' })).toBeInTheDocument()
+
+  await actor.keyboard('{Escape}')
+  expect(screen.getByRole('dialog', { name: /Hồ sơ tài khoản/i })).toBeInTheDocument()
+
+  await actor.click(within(drawer).getByRole('button', { name: 'Đóng hồ sơ' }))
+  expect(screen.queryByRole('dialog', { name: /Hồ sơ tài khoản/i })).not.toBeInTheDocument()
+  await waitFor(() => expect(trigger).toHaveFocus())
+})
+
+it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộp xác nhận sau lỗi 504 và làm mới cache overview', async () => {
+  const actor = userEvent.setup()
+  const failure = new AxiosError('Gateway timeout')
+  failure.response = { status: 504, data: {} } as typeof failure.response
+  vi.mocked(setUserStatus)
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValueOnce({ ...account, status: 'LOCKED' })
+
+  const client = showUsers()
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+
+  await actor.click(await screen.findByRole('button', { name: 'Chi tiết' }))
+  const drawer = await screen.findByRole('dialog', { name: /Hồ sơ tài khoản/i })
+  await within(drawer).findByText('Kỹ thuật Phần mềm')
+
+  await actor.click(within(drawer).getByRole('button', { name: 'Khóa tài khoản' }))
+  const confirmDialog = screen.getByRole('dialog', { name: 'Khóa tài khoản' })
+  await actor.click(within(confirmDialog).getByRole('button', { name: 'Xác nhận khóa' }))
+  await within(confirmDialog).findByRole('alert')
+
+  await actor.click(within(confirmDialog).getByRole('button', { name: 'Hủy' }))
+  const inlineReload = await within(drawer).findByRole('button', { name: 'Tải lại trạng thái' })
+  await actor.click(inlineReload)
+
+  expect(listUsers).toHaveBeenCalledTimes(2)
+  expect(getUserDetail).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Khóa tài khoản' })).toBeEnabled())
+
+  await actor.click(within(drawer).getByRole('button', { name: 'Khóa tài khoản' }))
+  await actor.click(within(screen.getByRole('dialog', { name: 'Khóa tài khoản' })).getByRole('button', { name: 'Xác nhận khóa' }))
+  await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['overview'] }))
 })
