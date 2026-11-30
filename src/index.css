@@ -1073,8 +1073,21 @@ tbody a:hover b { text-decoration: underline; }
   padding: 22px 24px;
   border-bottom: 1px solid color-mix(in srgb, var(--accent-teal) 50%, transparent);
 }
+.login-tagline {
+  margin: 8px 0 0;
+  color: var(--pewter-mist);
+  font-size: 0.75rem;
+}
 .login-body { padding: 24px; }
 .login-form { display: grid; gap: 15px; margin-top: 16px; }
+.login-form input:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+@media (max-width: 420px) {
+  .login-layout { padding: 16px; }
+  .login-hero, .login-body { padding: 18px 16px; }
+}
 
 /* Skeleton Shimmer */
 .skeleton-shimmer {

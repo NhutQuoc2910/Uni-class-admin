@@ -105,7 +105,7 @@ it('xóa dữ liệu quản trị khi hết phiên dù yêu cầu lưu trữ tr�
   await actor.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận lưu trữ' }))
   await waitFor(() => expect(archiveClass).toHaveBeenCalled())
   act(() => setSession(null))
-  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị viên' })).toBeInTheDocument()
   await act(async () => {
     respond({ ...course, status: 'ARCHIVED' })
     await inFlight
@@ -167,7 +167,7 @@ it('không ghi ngược dữ liệu tài khoản vào cache khi khóa tài kho�
   await waitFor(() => expect(setUserStatus).toHaveBeenCalled())
 
   act(() => setSession(null))
-  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị viên' })).toBeInTheDocument()
 
   await act(async () => {
     respond({ ...account, status: 'LOCKED' })
