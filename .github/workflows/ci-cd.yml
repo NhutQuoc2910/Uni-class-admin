@@ -1,0 +1,74 @@
+name: Web Admin CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --run
+      - run: npm run build
+
+  deploy:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: web-admin-vps
+      cancel-in-progress: false
+    steps:
+      - name: Deploy Web Admin via SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ssh_dir=$(mktemp -d)
+          printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          ssh -i "$ssh_dir/key" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            "$VPS_USER@$VPS_HOST" bash -s -- "$DEPLOY_SHA" <<'DEPLOY'
+          set -euo pipefail
+          cd "$HOME/Uni-class-admin"
+          test "$(git branch --show-current)" = main
+          git fetch origin main
+
+          if [ "$(git rev-parse FETCH_HEAD)" != "$1" ]; then
+            echo "A newer commit is on main. Skipping this deployment."
+            exit 0
+          fi
+
+          git merge --ff-only "$1"
+          test "$(git rev-parse HEAD)" = "$1"
+          docker compose -f compose.yml -f compose.vps.yml config --quiet
+          docker compose -f compose.yml -f compose.vps.yml up -d --build
+          DEPLOY
+
+      - name: Verify public HTTPS
+        run: |
+          curl --fail --silent --show-error \
+            --retry 8 --retry-all-errors --retry-delay 2 --max-time 10 \
+            https://uniclass.indonesiacentral.cloudapp.azure.com/academics \
+            --output /dev/null
