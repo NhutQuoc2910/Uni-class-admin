@@ -14,6 +14,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { setSession } from '../../services/session'
+import { ConfirmAction } from '../common/ConfirmAction'
 import { adminGroups, readAdminView, resolveAdminGroup } from './adminNavigation'
 
 export const SIDEBAR_STORAGE_KEY = 'uniclass_admin_sidebar'
@@ -40,16 +41,17 @@ export function Sidebar({
 }) {
   const { pathname, search, key: locationKey } = useLocation()
   const [groupOverride, setGroupOverride] = useState<{ locationKey: string; path: GroupPath | null } | null>(null)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const navigationRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    if (!mobileOpen) return
+    if (!mobileOpen || confirmLogout) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCloseMobile()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [mobileOpen, onCloseMobile])
+  }, [mobileOpen, confirmLogout, onCloseMobile])
 
   const isCollapsedDesktop = collapsed && !mobileOpen
   const currentGroup = resolveAdminGroup(pathname)?.path
@@ -217,7 +219,7 @@ export function Sidebar({
           className="sidebar-logout"
           aria-label="Đăng xuất"
           data-tooltip="Đăng xuất"
-          onClick={() => setSession(null)}
+          onClick={() => setConfirmLogout(true)}
         >
           <LogOut size={18} className="shrink-0" aria-hidden="true" />
           <span className="sidebar-label" aria-hidden={isCollapsedDesktop}>
@@ -225,6 +227,19 @@ export function Sidebar({
           </span>
         </button>
       </aside>
+      {confirmLogout && (
+        <ConfirmAction
+          title="Đăng xuất"
+          confirmLabel="Đăng xuất"
+          onDismiss={() => setConfirmLogout(false)}
+          onConfirm={() => {
+            setConfirmLogout(false)
+            setSession(null)
+          }}
+        >
+          Bạn có muốn đăng xuất khỏi UniClass Admin?
+        </ConfirmAction>
+      )}
     </>
   )
 }

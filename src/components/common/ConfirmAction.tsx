@@ -1,20 +1,21 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 export function ConfirmAction({ title, children, confirmLabel, error, pending, uncertain, onConfirm, onDismiss, onRefresh }: {
   title: string
   children: ReactNode
   confirmLabel: string
-  error: string
-  pending: boolean
-  uncertain: boolean
+  error?: string
+  pending?: boolean
+  uncertain?: boolean
   onConfirm: () => void
   onDismiss: () => void
-  onRefresh: () => void
+  onRefresh?: () => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const descriptionId = useId()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
     if (typeof dialog.showModal === 'function') dialog.showModal()
@@ -26,12 +27,12 @@ export function ConfirmAction({ title, children, confirmLabel, error, pending, u
   }, [])
 
   return (
-    <dialog ref={dialogRef} className="confirm-dialog" aria-labelledby={titleId} onCancel={event => {
+    <dialog ref={dialogRef} className="confirm-dialog" aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={event => {
       event.preventDefault()
       if (!pending) onDismiss()
     }}>
       <h2 id={titleId}>{title}</h2>
-      <p className="dialog-description">{children}</p>
+      <p id={descriptionId} className="dialog-description">{children}</p>
       {error && <p className="error-text" role="alert">
         {uncertain ? 'Chưa xác nhận được kết quả. Hãy tải lại trạng thái trước khi thực hiện tiếp.' : error}
       </p>}

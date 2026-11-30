@@ -68,9 +68,6 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     await actor.click(themeSwitch)
     expect(themeSwitch).toHaveAttribute('aria-checked', 'true')
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
-
-    await actor.click(screen.getByRole('button', { name: 'Đăng xuất' }))
-    expect(getSession()).toBeNull()
   })
 
   it('mở đúng nhóm từ URL, giữ bộ lọc khi chuyển mục con và chỉ mở một nhóm', async () => {
@@ -131,5 +128,21 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     await actor.click(users)
     expect(screen.getByRole('navigation', { name: 'Điều hướng quản trị' })).toBe(navigation)
     expect(navigation.style.getPropertyValue('--active-nav-center')).toBe('67px')
+  })
+
+  it('giữ phiên khi hủy và chỉ đăng xuất sau khi xác nhận', async () => {
+    const actor = userEvent.setup()
+    renderLayout()
+    const logout = screen.getByRole('button', { name: 'Đăng xuất' })
+    await actor.click(logout)
+    const dialog = screen.getByRole('dialog', { name: 'Đăng xuất' })
+    expect(getSession()).not.toBeNull()
+    await actor.click(within(dialog).getByRole('button', { name: 'Hủy' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(getSession()).not.toBeNull()
+
+    await actor.click(logout)
+    await actor.click(within(screen.getByRole('dialog', { name: 'Đăng xuất' })).getByRole('button', { name: 'Đăng xuất' }))
+    expect(getSession()).toBeNull()
   })
 })
