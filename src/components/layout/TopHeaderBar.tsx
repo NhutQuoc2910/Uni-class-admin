@@ -33,6 +33,12 @@ function resolveHeaderMeta(pathname: string): HeaderMeta {
       subtitle: 'Xem danh sách học phần, sĩ số và trạng thái lưu trữ.',
     }
   }
+  if (pathname.startsWith('/attendance')) {
+    return {
+      title: 'Điểm danh QR',
+      subtitle: 'Theo dõi phiên điểm danh trực tiếp, đóng phiên treo và cảnh báo vắng > 20%.',
+    }
+  }
   return {
     title: 'Không tìm thấy trang',
     subtitle: 'Đường dẫn bạn truy cập không tồn tại trong hệ thống quản trị.',

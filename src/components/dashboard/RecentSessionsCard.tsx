@@ -20,14 +20,19 @@ function formatTime(iso: string): string {
 export function RecentSessionsCard({ sessions }: { sessions: RecentSessionSummary[] }) {
   return (
     <article className="bento-card p-5 grid gap-4 content-between">
-      <div className="flex items-center gap-2.5">
-        <span className="bento-icon-box">
-          <QrCode size={18} aria-hidden="true" />
-        </span>
-        <div>
-          <h2>Phiên QR gần đây</h2>
-          <p className="text-xs text-[var(--text-secondary)]">5 phiên điểm danh mới nhất toàn hệ thống</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="bento-icon-box">
+            <QrCode size={18} aria-hidden="true" />
+          </span>
+          <div>
+            <h2>Phiên QR gần đây</h2>
+            <p className="text-xs text-[var(--text-secondary)]">5 phiên điểm danh mới nhất toàn hệ thống</p>
+          </div>
         </div>
+        <Link to="/attendance" className="button secondary small shrink-0">
+          Xem tất cả phiên QR
+        </Link>
       </div>
 
       {sessions.length === 0 ? (

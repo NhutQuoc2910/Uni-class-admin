@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminLayout } from './components/layout/AdminLayout'
+import { AttendancePage } from './pages/AttendancePage'
 import { ClassDetailPage } from './pages/ClassDetailPage'
 import { ClassesPage } from './pages/ClassesPage'
 import { UsersPage } from './pages/UsersPage'
@@ -33,6 +34,7 @@ export function App() {
         <Route path="users" element={<UsersPage />} />
         <Route path="classes" element={<ClassesPage />} />
         <Route path="classes/:id" element={<ClassDetailPage />} />
+        <Route path="attendance" element={<AttendancePage />} />
         <Route path="*" element={<div className="bento-card notice">
           <h2>Không tìm thấy trang</h2><Link className="button secondary small" to="/">Về tổng quan</Link>
         </div>} />

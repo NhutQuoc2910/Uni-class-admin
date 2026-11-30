@@ -4,6 +4,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  QrCode,
   School,
   UsersRound,
   X,
@@ -18,6 +19,7 @@ const links = [
   { href: '/', label: 'Tổng quan', Icon: LayoutGrid },
   { href: '/users', label: 'Tài khoản', Icon: UsersRound },
   { href: '/classes', label: 'Lớp học', Icon: School },
+  { href: '/attendance', label: 'Điểm danh QR', Icon: QrCode },
 ] as const
 
 export function Sidebar({

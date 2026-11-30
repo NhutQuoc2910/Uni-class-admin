@@ -30,9 +30,14 @@ export function LowAttendanceAlertCard({
             <p className="text-xs text-[var(--text-secondary)]">Các lớp đang hoạt động vượt ngưỡng vắng</p>
           </div>
         </div>
-        {totalCount > 0 && (
-          <span className="status-badge locked font-mono-num">{number.format(totalCount)} lớp</span>
-        )}
+        <div className="flex items-center gap-2">
+          {totalCount > 0 && (
+            <span className="status-badge locked font-mono-num">{number.format(totalCount)} lớp</span>
+          )}
+          <Link to="/attendance?tab=alerts" className="button secondary small shrink-0">
+            Xem danh sách cảnh báo
+          </Link>
+        </div>
       </div>
 
       {classes.length === 0 ? (

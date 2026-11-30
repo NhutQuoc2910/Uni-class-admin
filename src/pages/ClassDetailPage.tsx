@@ -144,33 +144,38 @@ export function ClassDetailPage() {
                 </p>
               </div>
 
-              {course.status === 'ACTIVE' ? (
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={uncertain || lifecycle.isPending || detail.isFetching}
-                  onClick={() => {
-                    lifecycle.reset()
-                    setMessage('')
-                    setConfirmMode('archive')
-                  }}
-                >
-                  <Archive size={16} aria-hidden="true" /> Lưu trữ lớp
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={uncertain || lifecycle.isPending || detail.isFetching}
-                  onClick={() => {
-                    lifecycle.reset()
-                    setMessage('')
-                    setConfirmMode('restore')
-                  }}
-                >
-                  <RotateCcw size={16} aria-hidden="true" /> Khôi phục lớp
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Link className="button secondary" to={`/attendance?classId=${course.id}`}>
+                  Điểm danh QR của lớp
+                </Link>
+                {course.status === 'ACTIVE' ? (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={uncertain || lifecycle.isPending || detail.isFetching}
+                    onClick={() => {
+                      lifecycle.reset()
+                      setMessage('')
+                      setConfirmMode('archive')
+                    }}
+                  >
+                    <Archive size={16} aria-hidden="true" /> Lưu trữ lớp
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={uncertain || lifecycle.isPending || detail.isFetching}
+                    onClick={() => {
+                      lifecycle.reset()
+                      setMessage('')
+                      setConfirmMode('restore')
+                    }}
+                  >
+                    <RotateCcw size={16} aria-hidden="true" /> Khôi phục lớp
+                  </button>
+                )}
+              </div>
             </header>
 
             {message && <p className="success-notice" role="status">{message}</p>}

@@ -20,7 +20,7 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     setSession(null)
   })
 
-  it('hiển thị thương hiệu UniClass, 3 mục menu Đợt 1, nút thu gọn và switch theme', async () => {
+  it('hiển thị thương hiệu UniClass, 4 mục menu Đợt 1-2, nút thu gọn và switch theme', async () => {
     const actor = userEvent.setup()
     render(
       <ThemeProvider>
@@ -30,6 +30,7 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
               <Route index element={<div>Nội dung Tổng quan</div>} />
               <Route path="users" element={<div>Nội dung Tài khoản</div>} />
               <Route path="classes" element={<div>Nội dung Lớp học</div>} />
+              <Route path="attendance" element={<div>Nội dung Điểm danh QR</div>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -41,7 +42,8 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Tài khoản' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Lớp học' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Điểm danh/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Điểm danh QR' })).toHaveAttribute('href', '/attendance')
+    expect(screen.queryByRole('link', { name: /Học liệu/i })).not.toBeInTheDocument()
 
     const collapseBtn = screen.getByRole('button', { name: 'Thu gọn thanh bên' })
     await actor.click(collapseBtn)

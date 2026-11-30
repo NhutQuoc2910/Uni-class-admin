@@ -1,9 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError } from 'axios'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../App'
+import {
+  closeAttendanceSession,
+  getAttendanceSessionDetail,
+  getAttendanceSummary,
+  listAttendanceSessions,
+  listClassAbsenceAlerts,
+  listStudentAbsenceAlerts,
+  type AdminAttendanceSessionItem,
+} from '../services/attendanceService'
 import { archiveClass, getClassDetail, type AdminClass } from '../services/classService'
 import { setSession } from '../services/session'
 import {
@@ -25,6 +35,15 @@ vi.mock('../services/userService', () => ({
   listUsers: vi.fn(),
   getUserDetail: vi.fn(),
   setUserStatus: vi.fn(),
+}))
+
+vi.mock('../services/attendanceService', () => ({
+  getAttendanceSummary: vi.fn(),
+  listAttendanceSessions: vi.fn(),
+  getAttendanceSessionDetail: vi.fn(),
+  closeAttendanceSession: vi.fn(),
+  listClassAbsenceAlerts: vi.fn(),
+  listStudentAbsenceAlerts: vi.fn(),
 }))
 
 afterEach(() => setSession(null))
@@ -244,4 +263,162 @@ it('chỉ render đúng một thẻ h1 trên route 404 bên trong AdminLayout', 
   const headings = await screen.findAllByRole('heading', { level: 1 })
   expect(headings).toHaveLength(1)
   expect(screen.getByRole('heading', { level: 2, name: 'Không tìm thấy trang' })).toBeInTheDocument()
+})
+
+function mockAttendanceMocks() {
+  const openSession: AdminAttendanceSessionItem = {
+    sessionId: 'sess-1',
+    classId: 'class-1',
+    classCode: 'NT118',
+    className: 'Phát triển ứng dụng',
+    semester: 'HK1',
+    lecturerName: 'TS. Minh An',
+    status: 'OPEN',
+    createdAt: '2026-11-30T08:00:00Z',
+    closedAt: null,
+    presentCount: 1,
+    expectedCount: 2,
+    attendanceRate: 50.0,
+    stale: false,
+  }
+  vi.mocked(getAttendanceSummary).mockResolvedValue({
+    openSessionCount: 1,
+    staleOpenSessionCount: 0,
+    closedSessionCount: 0,
+    overallPresentCount: 0,
+    overallExpectedCount: 0,
+    overallAttendanceRate: null,
+    lowAttendanceClassCount: 0,
+    highAbsenceStudentCount: 0,
+    availableSemesters: ['HK1'],
+  })
+  vi.mocked(listAttendanceSessions).mockResolvedValue({
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    availableSemesters: ['HK1'],
+    items: [openSession],
+  })
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({
+    ...openSession,
+    room: 'B3.04',
+    absentCount: 1,
+    wifiBssid: '00:11:22:33:44:55',
+    latitude: 10.87,
+    longitude: 106.8031,
+    radiusMeters: 50,
+    attendees: [],
+  })
+  vi.mocked(listClassAbsenceAlerts).mockResolvedValue({
+    page: 0,
+    size: 20,
+    totalElements: 0,
+    availableSemesters: ['HK1'],
+    items: [],
+  })
+  vi.mocked(listStudentAbsenceAlerts).mockResolvedValue({
+    page: 0,
+    size: 20,
+    totalElements: 0,
+    availableSemesters: ['HK1'],
+    items: [],
+  })
+  return openSession
+}
+
+it('không ghi thông báo hoặc làm mới cache phiên mới khi closeAttendanceSession trả thành công muộn sau đăng xuất/đăng nhập lại', async () => {
+  const actor = userEvent.setup()
+  const openSession = mockAttendanceMocks()
+
+  let respond!: (val: AdminAttendanceSessionItem) => void
+  const inFlight = new Promise<AdminAttendanceSessionItem>(resolve => { respond = resolve })
+  vi.mocked(closeAttendanceSession).mockReturnValue(inFlight)
+
+  setSession({
+    token: 'old-session',
+    user: { id: 'admin', email: 'admin@example.test', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/attendance']}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
+  await actor.click(within(liveRegion).getByRole('button', { name: 'Đóng phiên' }))
+  await actor.click(within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })).getByRole('button', { name: 'Xác nhận đóng phiên' }))
+  await waitFor(() => expect(closeAttendanceSession).toHaveBeenCalled())
+
+  act(() => {
+    setSession(null)
+    setSession({
+      token: 'new-session',
+      user: { id: 'admin', email: 'admin@example.test', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
+    })
+  })
+  invalidateSpy.mockClear()
+
+  await act(async () => {
+    respond({ ...openSession, status: 'CLOSED', closedAt: '2026-11-30T10:00:00Z' })
+    await inFlight
+  })
+
+  expect(invalidateSpy).not.toHaveBeenCalled()
+  expect(screen.queryByText(/Đã đóng phiên điểm danh/)).not.toBeInTheDocument()
+})
+
+it('không bật banner 504 hay khóa nút của phiên mới nếu lỗi 504 từ closeAttendanceSession phiên cũ trả về muộn sau đăng nhập lại', async () => {
+  const actor = userEvent.setup()
+  mockAttendanceMocks()
+
+  let rejectInFlight!: (err: unknown) => void
+  const inFlight = new Promise<AdminAttendanceSessionItem>((_res, rej) => { rejectInFlight = rej })
+  vi.mocked(closeAttendanceSession).mockReturnValue(inFlight)
+
+  setSession({
+    token: 'old-session',
+    user: { id: 'admin', email: 'admin@example.test', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/attendance']}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  const liveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
+  await actor.click(within(liveRegion).getByRole('button', { name: 'Đóng phiên' }))
+  await actor.click(within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })).getByRole('button', { name: 'Xác nhận đóng phiên' }))
+  await waitFor(() => expect(closeAttendanceSession).toHaveBeenCalled())
+
+  act(() => {
+    setSession(null)
+    setSession({
+      token: 'new-session',
+      user: { id: 'admin', email: 'admin@example.test', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
+    })
+  })
+  invalidateSpy.mockClear()
+
+  const timeoutFailure = new AxiosError('Gateway timeout')
+  timeoutFailure.response = { status: 504, data: {} } as typeof timeoutFailure.response
+
+  await act(async () => {
+    rejectInFlight(timeoutFailure)
+    await inFlight.catch(() => {})
+  })
+
+  expect(invalidateSpy).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Tải lại trạng thái' })).not.toBeInTheDocument()
+  const newLiveRegion = await screen.findByRole('region', { name: /Phiên QR đang mở/i })
+  expect(within(newLiveRegion).getByRole('button', { name: 'Đóng phiên' })).toBeEnabled()
 })
