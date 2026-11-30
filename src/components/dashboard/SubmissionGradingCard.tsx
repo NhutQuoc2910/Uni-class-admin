@@ -29,13 +29,13 @@ export function SubmissionGradingCard({
   const gradePct = gradingRate === null ? 0 : Math.max(0, Math.min(100, gradingRate))
 
   return (
-    <article className="bento-card p-5 grid gap-4 content-between">
-      <div className="flex items-center gap-2.5">
+    <article className="bento-card p-5 flex flex-col justify-between gap-4 overflow-hidden min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0">
         <span className="bento-icon-box">
           <FileCheck2 size={18} aria-hidden="true" />
         </span>
-        <div>
-          <h2>Tiến độ nộp & chấm bài</h2>
+        <div className="min-w-0">
+          <h2 className="truncate">Tiến độ nộp & chấm bài</h2>
           <p className="text-xs text-[var(--text-secondary)]">Theo dõi bài nộp tệp của sinh viên</p>
         </div>
       </div>
@@ -53,7 +53,7 @@ export function SubmissionGradingCard({
           </div>
           <div className="h-3.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <div
-              className="h-full rounded-full transition-all"
+              className="h-full rounded-full transition-[width] duration-500 ease-out"
               style={{ width: `${subPct}%`, backgroundColor: 'var(--accent-primary)' }}
             />
           </div>
@@ -75,7 +75,7 @@ export function SubmissionGradingCard({
           </div>
           <div className="h-3.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <div
-              className="h-full rounded-full transition-all"
+              className="h-full rounded-full transition-[width] duration-500 ease-out"
               style={{ width: `${gradePct}%`, backgroundColor: 'var(--accent-secondary)' }}
             />
           </div>

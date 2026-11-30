@@ -114,10 +114,10 @@ export function ClassesPage() {
                           <small>{course.name}</small>
                         </Link>
                       </th>
-                      <td className="font-mono-num">{course.semester}</td>
+                      <td className="font-mono-num cell-nowrap">{course.semester}</td>
                       <td>{course.lecturerName}</td>
-                      <td className="font-mono-num">{course.memberCount}</td>
-                      <td><StatusBadge status={course.status} /></td>
+                      <td className="font-mono-num cell-nowrap">{course.memberCount}</td>
+                      <td className="cell-nowrap"><StatusBadge status={course.status} /></td>
                     </tr>
                   ))}
                 </tbody>

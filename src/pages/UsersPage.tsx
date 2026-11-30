@@ -218,10 +218,10 @@ export function UsersPage() {
                           </button>
                           <small className="font-mono-num">{user.email}</small>
                         </th>
-                        <td>{user.role === 'ROLE_STUDENT' ? 'Sinh viên' : 'Giảng viên'}</td>
-                        <td className="font-mono-num">{userCode}</td>
-                        <td><StatusBadge status={user.status} /></td>
-                        <td>
+                        <td className="cell-nowrap">{user.role === 'ROLE_STUDENT' ? 'Sinh viên' : 'Giảng viên'}</td>
+                        <td className="font-mono-num cell-nowrap">{userCode}</td>
+                        <td className="cell-nowrap"><StatusBadge status={user.status} /></td>
+                        <td className="cell-nowrap">
                           <div className="flex items-center gap-2">
                             <button
                               type="button"

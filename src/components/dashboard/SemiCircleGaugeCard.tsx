@@ -20,23 +20,23 @@ export function SemiCircleGaugeCard({
   const dashOffset = arcLength * (1 - clamped / 100)
 
   return (
-    <article className="bento-card p-5 grid gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+    <article className="bento-card p-5 grid gap-3 overflow-hidden min-w-0">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span className="bento-icon-box">
             <Activity size={18} aria-hidden="true" />
           </span>
-          <h2>Chuyên cần toàn trường</h2>
+          <h2 className="truncate">Chuyên cần toàn trường</h2>
         </div>
         {openSessionCount > 0 && (
-          <span className="status-badge active font-mono-num">
+          <span className="status-badge active font-mono-num shrink-0">
             {number.format(openSessionCount)} phiên LIVE
           </span>
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-4">
-        <div className="grid grid-cols-2 gap-2 flex-1">
+      <div className="flex items-center justify-between gap-4 min-w-0">
+        <div className="grid grid-cols-2 gap-2 flex-1 min-w-0">
           <div className="bento-inset p-2.5">
             <div className="text-[11px] font-semibold text-[var(--text-secondary)]">Lượt dự kiến</div>
             <div className="font-mono-num mt-0.5 text-sm font-extrabold text-[var(--text-primary)]">
@@ -72,6 +72,7 @@ export function SemiCircleGaugeCard({
                 strokeLinecap="round"
                 strokeDasharray={arcLength}
                 strokeDashoffset={dashOffset}
+                style={{ transition: 'stroke-dashoffset 600ms var(--ease-out-expo)' }}
               />
             )}
           </svg>
