@@ -165,8 +165,9 @@ it('đồng bộ lọc học kỳ cho cả overview và attendance-by-class', as
   renderDashboard()
 
   await screen.findByText('12')
-  const select = screen.getByLabelText('Học kỳ')
-  await actor.selectOptions(select, 'HK1')
+  const select = screen.getByRole('combobox', { name: 'Học kỳ' })
+  await actor.click(select)
+  await actor.click(screen.getByRole('option', { name: 'HK1' }))
 
   expect(getOverview).toHaveBeenCalledWith('HK1', expect.any(AbortSignal))
   expect(getAttendanceByClass).toHaveBeenCalledWith({ semester: 'HK1', page: 0, size: 10 }, expect.any(AbortSignal))

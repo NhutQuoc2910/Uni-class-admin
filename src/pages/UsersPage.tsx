@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, Search } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmAction } from '../components/common/ConfirmAction'
+import { CustomSelect } from '../components/common/CustomSelect'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
 import { TableSkeleton } from '../components/common/Skeleton'
@@ -137,34 +138,32 @@ export function UsersPage() {
           <button type="submit" className="button secondary">
             <Search size={16} aria-hidden="true" /> Tìm kiếm
           </button>
-          <label className="field">
-            Vai trò
-            <select
-              value={role}
-              onChange={event => {
-                setRole(event.target.value as UserRole | '')
-                setPage(0)
-              }}
-            >
-              <option value="">Tất cả vai trò</option>
-              <option value="ROLE_STUDENT">Sinh viên</option>
-              <option value="ROLE_LECTURER">Giảng viên</option>
-            </select>
-          </label>
-          <label className="field">
-            Trạng thái
-            <select
-              value={status}
-              onChange={event => {
-                setStatus(event.target.value as UserStatus | '')
-                setPage(0)
-              }}
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="ACTIVE">Đang hoạt động</option>
-              <option value="LOCKED">Đã khóa</option>
-            </select>
-          </label>
+          <CustomSelect
+            label="Vai trò"
+            value={role}
+            options={[
+              { value: '', label: 'Tất cả vai trò' },
+              { value: 'ROLE_STUDENT', label: 'Sinh viên' },
+              { value: 'ROLE_LECTURER', label: 'Giảng viên' },
+            ]}
+            onChange={nextRole => {
+              setRole(nextRole as UserRole | '')
+              setPage(0)
+            }}
+          />
+          <CustomSelect
+            label="Trạng thái"
+            value={status}
+            options={[
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'ACTIVE', label: 'Đang hoạt động' },
+              { value: 'LOCKED', label: 'Đã khóa' },
+            ]}
+            onChange={nextStatus => {
+              setStatus(nextStatus as UserStatus | '')
+              setPage(0)
+            }}
+          />
           <div className="pt-5 ml-auto">
             <button
               type="button"

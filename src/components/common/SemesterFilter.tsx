@@ -1,16 +1,32 @@
-export function SemesterFilter({ semesters, value, onChange }: {
+import { CustomSelect } from './CustomSelect'
+
+export function SemesterFilter({
+  semesters,
+  value,
+  onChange,
+  inline = false,
+  menuAlign = 'left',
+}: {
   semesters: string[]
   value: string
   onChange: (value: string) => void
+  inline?: boolean
+  menuAlign?: 'left' | 'right'
 }) {
+  const options = [
+    { value: '', label: 'Tất cả học kỳ' },
+    ...(value && !semesters.includes(value) ? [{ value, label: value }] : []),
+    ...semesters.map(semester => ({ value: semester, label: semester })),
+  ]
+
   return (
-    <label className="field">
-      <span>Học kỳ</span>
-      <select value={value} onChange={event => onChange(event.target.value)}>
-        <option value="">Tất cả học kỳ</option>
-        {value && !semesters.includes(value) && <option value={value}>{value}</option>}
-        {semesters.map(semester => <option key={semester} value={semester}>{semester}</option>)}
-      </select>
-    </label>
+    <CustomSelect
+      label="Học kỳ"
+      value={value}
+      options={options}
+      onChange={onChange}
+      inline={inline}
+      menuAlign={menuAlign}
+    />
   )
 }

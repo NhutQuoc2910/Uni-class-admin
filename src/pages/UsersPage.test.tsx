@@ -257,7 +257,8 @@ it('xuất CSV tài khoản theo bộ lọc đã áp dụng và hiển thị l�
 
   await actor.type(screen.getByLabelText('Tìm tài khoản'), 'gia an')
   await actor.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
-  await actor.selectOptions(screen.getByLabelText('Vai trò'), 'ROLE_STUDENT')
+  await actor.click(screen.getByRole('combobox', { name: 'Vai trò' }))
+  await actor.click(screen.getByRole('option', { name: 'Sinh viên' }))
   await actor.type(screen.getByLabelText('Tìm tài khoản'), ' chưa submit')
 
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
