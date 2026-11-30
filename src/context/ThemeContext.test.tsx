@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryState } from '../components/common/QueryState'
 import { ThemeProvider, useTheme } from './ThemeContext'
 
@@ -17,6 +17,11 @@ describe('ThemeContext & QueryState Skeleton', () => {
   beforeEach(() => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-theme')
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'startViewTransition')
+    vi.unstubAllGlobals()
   })
 
   it('mặc định dùng Nordic Light, chuyển sang Midnight Dark và chỉ lưu theme vào localStorage', async () => {
@@ -52,5 +57,50 @@ describe('ThemeContext & QueryState Skeleton', () => {
     const status = screen.getByRole('status')
     expect(status).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByTestId('custom-skeleton')).toBeInTheDocument()
+  })
+
+  it('bắt đầu hiệu ứng loang từ tâm nút và dọn cấu hình khi hiệu ứng kết thúc', async () => {
+    let finish!: () => void
+    const finished = new Promise<void>(resolve => { finish = resolve })
+    const start = vi.fn((update: () => void) => {
+      expect(document.documentElement.dataset.theme).toBe('light')
+      update()
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      return { ready: Promise.resolve(), finished }
+    })
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start })
+    const actor = userEvent.setup()
+    render(<ThemeProvider><ThemeProbe /></ThemeProvider>)
+    const button = screen.getByRole('button', { name: 'Chế độ: light' })
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 30, 100, 40))
+
+    await actor.click(button)
+
+    expect(start).toHaveBeenCalledOnce()
+    const root = document.documentElement
+    expect(root.dataset.themeTransition).toBe('')
+    expect(root.style.getPropertyValue('--theme-origin-x')).toBe('70px')
+    expect(root.style.getPropertyValue('--theme-origin-y')).toBe('50px')
+    expect(root.style.getPropertyValue('--theme-reveal-radius')).toBe(
+      `${Math.hypot(window.innerWidth - 70, window.innerHeight - 50)}px`,
+    )
+
+    await act(async () => finish())
+    expect(root).not.toHaveAttribute('data-theme-transition')
+    expect(root.style.getPropertyValue('--theme-origin-x')).toBe('')
+    expect(localStorage.getItem('uniclass_admin_theme')).toBe('dark')
+  })
+
+  it('đổi theme ngay với thiết lập giảm chuyển động', async () => {
+    const start = vi.fn()
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start })
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    const actor = userEvent.setup()
+    render(<ThemeProvider><ThemeProbe /></ThemeProvider>)
+
+    await actor.click(screen.getByRole('button', { name: 'Chế độ: light' }))
+
+    expect(start).not.toHaveBeenCalled()
+    expect(document.documentElement.dataset.theme).toBe('dark')
   })
 })
