@@ -6,13 +6,19 @@ export interface AdminSession {
 }
 
 let session: AdminSession | null = null
+let sessionExpired = false
 const listeners = new Set<() => void>()
 
 export function getSession() {
   return session
 }
 
-export function setSession(next: AdminSession | null) {
+export function hasSessionExpired() {
+  return sessionExpired
+}
+
+export function setSession(next: AdminSession | null, reason?: 'expired') {
+  sessionExpired = next === null && reason === 'expired'
   if (session === next) return
   session = next
   listeners.forEach(listener => listener())

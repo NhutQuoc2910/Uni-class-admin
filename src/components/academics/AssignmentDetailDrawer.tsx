@@ -1,9 +1,10 @@
-import { ExternalLink, FileText, X } from 'lucide-react'
+import { FileText, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { AdminAssignmentDetail, SubmissionState } from '../../services/academicsService'
 import { QueryState } from '../common/QueryState'
 import { Skeleton } from '../common/Skeleton'
+import { AcademicFileAction } from './AcademicFileAction'
 
 const number = new Intl.NumberFormat('vi-VN')
 
@@ -205,15 +206,13 @@ export function AssignmentDetailDrawer({
                       </span>
                     )}
                   </div>
-                  <a
-                    href={detail.attachmentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <AcademicFileAction
+                    key={detail.attachmentUrl}
+                    path={detail.attachmentUrl}
+                    label="tệp đính kèm"
                     className="button secondary small inline-flex items-center gap-1.5"
-                  >
-                    <ExternalLink size={14} aria-hidden="true" />
-                    Mở tệp đính kèm
-                  </a>
+                    showIcon
+                  />
                 </div>
               )}
 
@@ -281,14 +280,12 @@ export function AssignmentDetailDrawer({
                               <td>
                                 {item.fileUrl ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <a
-                                      href={item.fileUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
+                                    <AcademicFileAction
+                                      key={item.fileUrl}
+                                      path={item.fileUrl}
+                                      label="bài nộp"
                                       className="underline font-bold text-sm"
-                                    >
-                                      Mở bài nộp
-                                    </a>
+                                    />
                                     {item.fileExternalLink && (
                                       <span className="status-badge neutral">
                                         Liên kết ngoài{subHost ? ` (${subHost})` : ''}
