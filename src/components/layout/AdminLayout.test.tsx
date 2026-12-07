@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -8,7 +9,7 @@ import { AdminLayout } from './AdminLayout'
 
 function renderLayout(entry = '/') {
   render(
-    <ThemeProvider>
+    <QueryClientProvider client={new QueryClient()}><ThemeProvider>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route element={<AdminLayout />}>
@@ -20,7 +21,7 @@ function renderLayout(entry = '/') {
           </Route>
         </Routes>
       </MemoryRouter>
-    </ThemeProvider>,
+    </ThemeProvider></QueryClientProvider>,
   )
 }
 
@@ -32,6 +33,11 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
       token: 'admin-token',
       user: { id: 'a1', fullName: 'Nguyễn Quản Trị', email: 'admin@uniclass.app', role: 'ROLE_ADMIN' },
     })
+  })
+
+  it('chuyển mục học vụ không mang theo ID chi tiết của mục trước', () => {
+    renderLayout('/academics?tab=materials&semester=HK1&materialId=old')
+    expect(screen.getByRole('link', { name: 'Bài tập' })).toHaveAttribute('href', '/academics?semester=HK1')
   })
 
   afterEach(() => {

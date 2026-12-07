@@ -11,6 +11,7 @@ import { QueryState } from '../components/common/QueryState'
 import { SemesterFilter } from '../components/common/SemesterFilter'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { readAdminView } from '../components/layout/adminNavigation'
+import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
 import { errorMessage, isUncertainWrite } from '../services/api'
 import {
@@ -69,7 +70,7 @@ export function AttendancePage() {
   const [studentQuery, setStudentQuery] = useState('')
   const [studentAlertPage, setStudentAlertPage] = useState(0)
 
-  const [drawerSessionId, setDrawerSessionId] = useState<string | null>(null)
+  const [drawerSessionId, setDrawerSessionId] = useDetailParam('sessionId', activeTab === 'sessions')
   const [confirmTarget, setConfirmTarget] = useState<AdminAttendanceSessionItem | null>(null)
   const [statusMessage, setStatusMessage] = useState('')
   const [uncertainSession, setUncertainSession] = useState<AdminSession | null>(null)

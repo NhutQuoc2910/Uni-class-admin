@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   getAcademicsSummary,
   getAssignmentDetail,
+  getMaterialDetail,
   listAssignments,
   listMaterials,
   type AdminAcademicsSummary,
@@ -25,6 +26,7 @@ vi.mock('../services/academicsService', () => ({
   listAssignments: vi.fn(),
   getAssignmentDetail: vi.fn(),
   listMaterials: vi.fn(),
+  getMaterialDetail: vi.fn(),
 }))
 
 vi.mock('../services/exportService', () => ({
@@ -182,6 +184,14 @@ const sampleMaterials: AdminMaterialItem[] = [
   },
 ]
 
+it('mở học liệu ngoài trang hiện tại theo ID mà chưa tải tệp', async () => {
+  vi.mocked(listMaterials).mockResolvedValueOnce({ items: [], page: 0, size: 20, totalElements: 0, availableSemesters: [] })
+  renderAcademics('/academics?tab=materials&materialId=' + sampleMaterials[0].id)
+  const drawer = await screen.findByRole('dialog')
+  expect(await within(drawer).findByText(sampleMaterials[0].title)).toBeInTheDocument()
+  expect(downloadAdapter).not.toHaveBeenCalled()
+})
+
 function LocationDisplay() {
   const loc = useLocation()
   return <div data-testid="location-search">{loc.search}</div>
@@ -237,6 +247,7 @@ beforeEach(() => {
     availableSemesters: ['2026-2027 HK1'],
   })
   vi.mocked(getAssignmentDetail).mockResolvedValue(sampleDetail)
+  vi.mocked(getMaterialDetail).mockImplementation(async id => sampleMaterials.find(item => item.id === id)!)
   vi.mocked(listMaterials).mockResolvedValue({
     items: sampleMaterials,
     page: 0,

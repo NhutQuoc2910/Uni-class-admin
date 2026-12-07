@@ -8,6 +8,7 @@ import { QueryState } from '../components/common/QueryState'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { UserDetailDrawer } from '../components/users/UserDetailDrawer'
+import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
 import { errorMessage, isUncertainWrite } from '../services/api'
 import { getSession, type AdminSession } from '../services/session'
@@ -33,7 +34,7 @@ export function UsersPage() {
   const [page, setPage] = useState(0)
   const [role, setRole] = useState<UserRole | ''>('')
   const [status, setStatus] = useState<UserStatus | ''>('')
-  const [drawerUserId, setDrawerUserId] = useState<string | null>(null)
+  const [drawerUserId, setDrawerUserId] = useDetailParam('userId')
   const [selected, setSelected] = useState<AdminUser | null>(null)
   const [message, setMessage] = useState('')
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
