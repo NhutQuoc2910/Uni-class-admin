@@ -57,7 +57,8 @@ cleanup() {
   if [ -n "$TEST_ROLLBACK_TAG" ]; then
     docker rmi "$TEST_ROLLBACK_TAG" >/dev/null 2>&1 || true
   fi
-  docker rm -f "foreign-port-${TEST_ID}" >/dev/null 2>&1 || true
+  docker rm -f "foreign-port-${TEST_ID}" "admin-upload-upstream-${TEST_ID}" \
+    "admin-rollback-other-${TEST_ID}" >/dev/null 2>&1 || true
   docker network rm "$EDGE_NET" >/dev/null 2>&1 || true
   rm -rf "$TMP_ROOT"
 }
@@ -236,6 +237,14 @@ expect_nonzero env \
   "$CHECK_SCRIPT" verify-nginx
 pass "verify-nginx fails when TLS certificate is invalid"
 
+# UDP on the same address and port does not block a TCP deployment.
+docker run -d --name "foreign-port-${TEST_ID}" -p 127.0.0.1:28081:80/udp nginx:1.28-alpine >/dev/null
+env ADMIN_REPO_DIR="$REPO_ROOT" ADMIN_PROJECT_NAME="$ADM_PROJ" \
+  ADMIN_ENV_FILE="$TMP_ROOT/admin.env" EXPECTED_EDGE_NETWORK="$EDGE_NET" \
+  "$CHECK_SCRIPT" preflight >/dev/null
+docker rm -f "foreign-port-${TEST_ID}" >/dev/null
+pass "preflight permits a foreign UDP mapping on the same TCP port"
+
 # 2g. Foreign container occupying target port stops preflight
 docker run -d --name "foreign-port-${TEST_ID}" -p 127.0.0.1:28081:80 nginx:1.28-alpine >/dev/null
 expect_nonzero env \
@@ -263,6 +272,58 @@ TEST_ROLLBACK_TAG=$(printf '%s\n' "$RB_OUT" | sed -n 's/^ROLLBACK_TAG=//p')
 [ "$(docker image inspect --format '{{.Id}}' "$TEST_ROLLBACK_TAG")" = "$ADM_IMG" ] \
   || fail "admin rollback tag did not resolve to running container image ID"
 pass "preserve-rollback tags running admin-web image ID and verifies resolution"
+
+# Probe the live Nginx configuration with one large body on each API route.
+cat > "$TMP_ROOT/upload-upstream.conf" <<'NGINX'
+server {
+    listen 8080;
+    client_max_body_size 30m;
+    location = /api/v1/storage/upload {
+        if ($http_authorization != "Bearer test-upload") { return 401; }
+        return 204;
+    }
+    location / { return 200 "upstream"; }
+}
+NGINX
+docker run -d --name "admin-upload-upstream-${TEST_ID}" --network "$EDGE_NET" \
+  --network-alias edulens-backend \
+  -v "$TMP_ROOT/upload-upstream.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.28-alpine >/dev/null
+truncate -s 2M "$TMP_ROOT/upload.bin"
+large_request_status() {
+  curl -ksS --max-time 5 --output /dev/null --write-out '%{http_code}' \
+    -H 'Authorization: Bearer test-upload' -H 'Expect:' --data-binary "@$TMP_ROOT/upload.bin" \
+    "https://127.0.0.1:28443$1"
+}
+upload_status=
+for _ in {1..20}; do
+  upload_status=$(large_request_status /api/v1/storage/upload 2>/dev/null) || true
+  [ "$upload_status" = 204 ] && break
+  sleep 0.25
+done
+[ "$upload_status" = 204 ] || fail "large storage upload did not reach upstream (HTTP $upload_status)"
+[ "$(large_request_status /api/v1/auth/login)" = 413 ] || fail "large body was accepted on login"
+pass "Nginx grants the larger body limit only on storage upload and still forwards authorization"
+
+docker stop "$ADM_CID" >/dev/null
+docker image rm "$TEST_ROLLBACK_TAG" >/dev/null
+preserve_admin_rollback() {
+  ADMIN_PROJECT_NAME="$ADM_PROJ" ROLLBACK_TAG_PREFIX="uniclass-adm-prev-${TEST_ID}" \
+    "$CHECK_SCRIPT" preserve-rollback
+}
+RB_OUT=$(preserve_admin_rollback)
+[ "$(printf '%s\n' "$RB_OUT" | sed -n 's/^ROLLBACK_TAG=//p')" = "$TEST_ROLLBACK_TAG" ] \
+  || fail "stopped admin-web did not yield its image tag"
+[ "$(docker image inspect --format '{{.Id}}' "$TEST_ROLLBACK_TAG")" = "$ADM_IMG" ] \
+  || fail "stopped admin-web rollback tag did not resolve to its image"
+docker create --name "admin-rollback-other-${TEST_ID}" \
+  --label "com.docker.compose.project=$ADM_PROJ" --label com.docker.compose.service=admin-web \
+  nginx:1.28-alpine >/dev/null
+ALLOW_NO_PREVIOUS_CONTAINER=true expect_nonzero preserve_admin_rollback
+expect_nonzero env ADMIN_PROJECT_NAME="missing-$ADM_PROJ" "$CHECK_SCRIPT" preserve-rollback
+ALLOW_NO_PREVIOUS_CONTAINER=true ADMIN_PROJECT_NAME="missing-$ADM_PROJ" \
+  "$CHECK_SCRIPT" preserve-rollback | grep -Fxq 'ROLLBACK_TAG='
+pass "preserve-rollback handles a single stopped container, rejects ambiguity, and keeps first install explicit"
+
 
 # ==============================================================================
 # 3. verify-https-web and verify-https-api tests
@@ -309,7 +370,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 PY
 HTTP_PID=$!
-sleep 0.4
+mock_url="http://127.0.0.1:${MOCK_PORT}"
+mock_ready=false
+for _ in {1..20}; do
+  if curl -fsS --max-time 0.5 "$mock_url/academics" >/dev/null 2>&1; then
+    mock_ready=true
+    break
+  fi
+  kill -0 "$HTTP_PID" 2>/dev/null || fail "mock HTTP server exited before it was ready"
+  sleep 0.25
+done
+[ "$mock_ready" = true ] || fail "mock HTTP server did not become ready"
 
 env VERIFY_RETRIES=2 VERIFY_DELAY_SEC=0 \
   "$CHECK_SCRIPT" verify-https-web "http://127.0.0.1:${MOCK_PORT}/academics" >/dev/null

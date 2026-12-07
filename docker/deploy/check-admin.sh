@@ -218,7 +218,7 @@ for p in adm.get("ports") or []:
     pub = str(p.get("published") or "").strip()
     hip = str(p.get("host_ip") or "0.0.0.0").strip() or "0.0.0.0"
     if pub:
-        desired_ports.add((hip, pub))
+        desired_ports.add((hip, pub, p.get("protocol") or "tcp"))
 
 if not desired_ports:
     raise SystemExit("ERROR: admin-web defines zero published ports")
@@ -233,12 +233,14 @@ if running_ids:
         if c_proj == proj and c_svc == "admin-web":
             continue
         ports_map = ((c.get("NetworkSettings") or {}).get("Ports")) or {}
-        for bindings in ports_map.values():
+        for container_port, bindings in ports_map.items():
+            protocol = container_port.rsplit("/", 1)[-1]
             for b in bindings or []:
                 b_ip = b.get("HostIp") or "0.0.0.0"
                 b_port = str(b.get("HostPort") or "")
-                for d_ip, d_port in desired_ports:
-                    if b_port == d_port and (b_ip in ("0.0.0.0", "::", d_ip) or d_ip == "0.0.0.0"):
+                for d_ip, d_port, desired_protocol in desired_ports:
+                    addresses_overlap = b_ip in ("0.0.0.0", "::", d_ip) or d_ip == "0.0.0.0"
+                    if protocol == desired_protocol and b_port == d_port and addresses_overlap:
                         raise SystemExit(
                             f"ERROR: port {d_ip}:{d_port} is currently held by foreign container "
                             f"{c.get('Name')} ({c_proj or 'non-compose'}/{c_svc or 'unknown'})"
@@ -266,7 +268,7 @@ cmd_preserve_rollback() {
   local allow_missing="${ALLOW_NO_PREVIOUS_CONTAINER:-false}"
 
   local ids count
-  ids=$(docker ps -q \
+  ids=$(docker ps -aq \
     --filter "label=com.docker.compose.project=${ADMIN_PROJECT_NAME}" \
     --filter "label=com.docker.compose.service=${target_service}")
   count=$(printf '%s\n' "$ids" | sed '/^$/d' | wc -l | tr -d ' ')
@@ -278,7 +280,7 @@ cmd_preserve_rollback() {
     return 0
   fi
   if [ "$count" -ne 1 ]; then
-    echo "ERROR: expected 1 running container for ${ADMIN_PROJECT_NAME}/${target_service}, found ${count}" >&2
+    echo "ERROR: expected exactly 1 container for ${ADMIN_PROJECT_NAME}/${target_service}, found ${count}" >&2
     exit 1
   fi
 
