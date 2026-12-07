@@ -21,6 +21,10 @@ jobs:
       - run: npm ci
       - run: npm test -- --run
       - run: npm run build
+      - name: Run Web Admin deployment preflight and Nginx regression tests
+        run: |
+          chmod +x ./docker/deploy/check-admin.sh ./docker/deploy/check-admin.test.sh
+          ./docker/deploy/check-admin.test.sh
 
   deploy:
     needs: ci
@@ -30,7 +34,10 @@ jobs:
       group: web-admin-vps
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v6
+
       - name: Deploy Web Admin via SSH
+        id: ssh_deploy
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -39,36 +46,103 @@ jobs:
           DEPLOY_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          for required_secret in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!required_secret:-}" ]; then
+              echo "ERROR: missing required secret ${required_secret}" >&2
+              exit 1
+            fi
+          done
+
           umask 077
           ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
           printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
 
+          out_file="$ssh_dir/deploy.out"
           ssh -i "$ssh_dir/key" \
             -o BatchMode=yes \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$ssh_dir/known_hosts" \
-            "$VPS_USER@$VPS_HOST" bash -s -- "$DEPLOY_SHA" <<'DEPLOY'
+            "$VPS_USER@$VPS_HOST" bash -s -- "$DEPLOY_SHA" <<'DEPLOY' | tee "$out_file"
           set -euo pipefail
+          deploy_sha="$1"
           cd "$HOME/Uni-class-admin"
-          test "$(git branch --show-current)" = main
-          git fetch origin main
 
-          if [ "$(git rev-parse FETCH_HEAD)" != "$1" ]; then
-            echo "A newer commit is on main. Skipping this deployment."
-            exit 0
+          if [ "$(git branch --show-current)" != "main" ]; then
+            echo "ERROR: VPS admin checkout is not on branch 'main'" >&2
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+            echo "ERROR: VPS admin checkout has uncommitted or untracked changes" >&2
+            exit 1
           fi
 
-          git merge --ff-only "$1"
-          test "$(git rev-parse HEAD)" = "$1"
-          docker compose -f compose.yml -f compose.vps.yml config --quiet
-          docker compose -f compose.yml -f compose.vps.yml up -d --build
+          git fetch origin main
+          remote_sha="$(git rev-parse FETCH_HEAD)"
+          local_sha="$(git rev-parse HEAD)"
+
+          if ! git merge-base --is-ancestor "$local_sha" "$remote_sha"; then
+            echo "ERROR: VPS admin checkout ($local_sha) diverged from origin/main ($remote_sha)" >&2
+            exit 1
+          fi
+          if ! git cat-file -e "${deploy_sha}^{commit}" 2>/dev/null; then
+            echo "ERROR: deploy SHA $deploy_sha is not a valid commit object" >&2
+            exit 1
+          fi
+          if [ "$remote_sha" != "$deploy_sha" ]; then
+            if git merge-base --is-ancestor "$deploy_sha" "$remote_sha"; then
+              echo "SKIP_SUPERSEDED_SHA: $deploy_sha superseded by $remote_sha"
+              exit 0
+            fi
+            echo "ERROR: deploy SHA $deploy_sha is not on origin/main ($remote_sha)" >&2
+            exit 1
+          fi
+
+          git merge --ff-only "$deploy_sha"
+          test "$(git rev-parse HEAD)" = "$deploy_sha"
+          chmod +x ./docker/deploy/check-admin.sh
+
+          admin_env="$HOME/.config/uniclass/admin-vps.env"
+          adm() {
+            docker compose --env-file "$admin_env" -p uni-class-admin \
+              -f compose.yml -f compose.vps.yml "$@"
+          }
+
+          export ADMIN_REPO_DIR="$PWD"
+          export ADMIN_PROJECT_NAME="uni-class-admin"
+          export ADMIN_ENV_FILE="$admin_env"
+
+          ./docker/deploy/check-admin.sh preflight
+          ./docker/deploy/check-admin.sh preserve-rollback
+
+          echo "==> Building candidate admin-web image for SHA $deploy_sha..."
+          adm build admin-web
+
+          echo "==> Validating rendered Nginx TLS template and mounts..."
+          ./docker/deploy/check-admin.sh verify-nginx
+
+          echo "==> Replacing admin-web container (--no-deps --no-build)..."
+          adm up -d --no-deps --no-build admin-web
+
+          new_cid="$(docker ps -q --filter 'label=com.docker.compose.project=uni-class-admin' --filter 'label=com.docker.compose.service=admin-web')"
+          new_image_id="$(docker inspect --format '{{.Image}}' "$new_cid")"
+          echo "DEPLOYED_SHA=${deploy_sha}"
+          echo "DEPLOYED_IMAGE_ID=${new_image_id}"
           DEPLOY
 
-      - name: Verify public HTTPS
+          if grep -q '^SKIP_SUPERSEDED_SHA:' "$out_file"; then
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skipped=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify public HTTPS web route and Spring API proxy
+        if: steps.ssh_deploy.outputs.skipped != 'true'
         run: |
-          curl --fail --silent --show-error \
-            --retry 8 --retry-all-errors --retry-delay 2 --max-time 10 \
-            https://uniclass.indonesiacentral.cloudapp.azure.com/academics \
-            --output /dev/null
+          chmod +x ./docker/deploy/check-admin.sh
+          ./docker/deploy/check-admin.sh verify-https-web \
+            https://uniclass.indonesiacentral.cloudapp.azure.com/academics
+          ./docker/deploy/check-admin.sh verify-https-api \
+            https://uniclass.indonesiacentral.cloudapp.azure.com/api/v1/home/summary
