@@ -453,7 +453,10 @@ try:
 except Exception as exc:
     print(f"HTTP 401 body is not valid JSON: {exc}")
     raise SystemExit(1)
-if not isinstance(payload, dict) or payload.get("success") is not False or payload.get("code") != 40100:
+if not isinstance(payload, dict):
+    print(f"HTTP 401 JSON root is not an object (got {type(payload).__name__})")
+    raise SystemExit(1)
+if payload.get("success") is not False or payload.get("code") != 40100:
     print(f"HTTP 401 JSON did not match Spring contract (success={payload.get('success')!r}, code={payload.get('code')!r})")
     raise SystemExit(1)
 print("HTTPS_API_OK: status=401 content-type=application/json success=false code=40100")

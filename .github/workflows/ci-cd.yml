@@ -127,6 +127,11 @@ jobs:
           adm up -d --no-deps --no-build admin-web
 
           new_cid="$(docker ps -q --filter 'label=com.docker.compose.project=uni-class-admin' --filter 'label=com.docker.compose.service=admin-web')"
+          if [ -z "$new_cid" ]; then
+            echo "ERROR: admin-web container is not running after up -d" >&2
+            adm logs --tail=50 admin-web >&2 || true
+            exit 1
+          fi
           new_image_id="$(docker inspect --format '{{.Image}}' "$new_cid")"
           echo "DEPLOYED_SHA=${deploy_sha}"
           echo "DEPLOYED_IMAGE_ID=${new_image_id}"

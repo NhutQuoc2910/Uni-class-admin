@@ -298,6 +298,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif self.path == "/array-401":
+            body = b"[]"
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
 http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 PY
@@ -315,6 +322,20 @@ pass "verify-https-api rejects SPA HTML 200 response"
 expect_nonzero env VERIFY_RETRIES=2 VERIFY_DELAY_SEC=0 \
   "$CHECK_SCRIPT" verify-https-api "http://127.0.0.1:${MOCK_PORT}/api-broken-502"
 pass "verify-https-api rejects 502 upstream failure even when SPA is 200"
+
+ARRAY_RC=0
+ARRAY_OUT=$(env VERIFY_RETRIES=2 VERIFY_DELAY_SEC=0 \
+  "$CHECK_SCRIPT" verify-https-api "http://127.0.0.1:${MOCK_PORT}/array-401" 2>&1) || ARRAY_RC=$?
+[ "$ARRAY_RC" -ne 0 ] || fail "verify-https-api accepted non-object JSON []"
+if ! printf '%s' "$ARRAY_OUT" | grep -Fq "HTTP 401 JSON root is not an object"; then
+  echo "$ARRAY_OUT" >&2
+  fail "verify-https-api did not emit clean non-object JSON diagnostic"
+fi
+if printf '%s' "$ARRAY_OUT" | grep -Eq "Traceback|AttributeError"; then
+  echo "$ARRAY_OUT" >&2
+  fail "verify-https-api crashed with Python traceback on non-object JSON []"
+fi
+pass "verify-https-api cleanly rejects non-object HTTP 401 JSON without AttributeError"
 
 env VERIFY_RETRIES=2 VERIFY_DELAY_SEC=0 \
   "$CHECK_SCRIPT" verify-https-api "http://127.0.0.1:${MOCK_PORT}/api/v1/home/summary" >/dev/null
