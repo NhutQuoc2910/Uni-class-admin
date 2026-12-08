@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -245,6 +245,56 @@ it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộ
   await actor.click(within(drawer).getByRole('button', { name: 'Khóa tài khoản' }))
   await actor.click(within(screen.getByRole('dialog', { name: 'Khóa tài khoản' })).getByRole('button', { name: 'Xác nhận khóa' }))
   await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['overview'] }))
+})
+
+it('tải lại đúng tài khoản đã gửi dù Back mở hồ sơ khác khi lỗi 504 trả về', async () => {
+  const actor = userEvent.setup()
+  const timeout = new AxiosError('Gateway timeout')
+  timeout.response = { status: 504, data: {} } as typeof timeout.response
+  let rejectStatusChange!: (error: unknown) => void
+  vi.mocked(setUserStatus).mockReturnValue(new Promise((_resolve, reject) => {
+    rejectStatusChange = reject
+  }))
+  vi.mocked(getUserDetail).mockImplementation(async id => ({
+    ...studentDetail, ...(id === account.id ? account : lecturerAccount),
+  }))
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  let back!: () => void
+  function HistoryControls() {
+    const navigate = useNavigate()
+    back = () => navigate(-1)
+    return null
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/users?userId=u2', '/users?userId=u1']} initialIndex={1}>
+        <HistoryControls />
+        <UsersPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  const drawer = await screen.findByRole('dialog', { name: /Hồ sơ tài khoản/i })
+  await actor.click(await within(drawer).findByRole('button', { name: 'Khóa tài khoản' }))
+  const confirm = screen.getByRole('dialog', { name: 'Khóa tài khoản' })
+  await actor.click(within(confirm).getByRole('button', { name: 'Xác nhận khóa' }))
+  expect(setUserStatus).toHaveBeenCalledExactlyOnceWith('u1', 'LOCKED')
+  await act(async () => { back() })
+  await waitFor(() => expect(getUserDetail).toHaveBeenCalledWith('u2', expect.anything()))
+
+  await act(async () => { rejectStatusChange(timeout) })
+  const reload = await within(confirm).findByRole('button', { name: 'Tải lại trạng thái' })
+  vi.mocked(getUserDetail).mockClear()
+  vi.mocked(getUserDetail).mockResolvedValueOnce({ ...studentDetail, status: 'LOCKED' })
+  await actor.click(reload)
+
+  await screen.findByText('Đã tải lại trạng thái tài khoản.')
+  expect(getUserDetail).toHaveBeenCalledExactlyOnceWith('u1', expect.anything())
+  expect(invalidate.mock.calls.some(([filters]) => JSON.stringify(filters?.queryKey) === '["user","u1"]')).toBe(true)
+  expect(client.getQueryData<AdminUserDetail>(['user', 'u1'])?.status).toBe('LOCKED')
+  expect(client.getQueryData<AdminUserDetail>(['user', 'u2'])?.id).toBe('u2')
 })
 
 it('xuất CSV tài khoản theo bộ lọc đã áp dụng và hiển thị lỗi khi vượt giới hạn', async () => {

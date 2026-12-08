@@ -11,7 +11,7 @@ import { UserDetailDrawer } from '../components/users/UserDetailDrawer'
 import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
 import { errorMessage, isUncertainWrite } from '../services/api'
-import { getSession, type AdminSession } from '../services/session'
+import { getSession, useSession, type AdminSession } from '../services/session'
 import {
   getUserDetail,
   listUsers,
@@ -37,6 +37,8 @@ export function UsersPage() {
   const [drawerUserId, setDrawerUserId] = useDetailParam('userId')
   const [selected, setSelected] = useState<AdminUser | null>(null)
   const [message, setMessage] = useState('')
+  const [manualRefreshing, setManualRefreshing] = useState(false)
+  const currentSession = useSession()
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
   const client = useQueryClient()
 
@@ -53,13 +55,11 @@ export function UsersPage() {
 
   const statusChange = useMutation({
     mutationFn: ({ id, next }: StatusMutationInput) => setUserStatus(id, next),
-    onError: error => {
-      if (isUncertainWrite(error)) {
+    onError: (error, { id, sentSession }) => {
+      if (sentSession && getSession() === sentSession && isUncertainWrite(error)) {
         void client.invalidateQueries({ queryKey: ['users'], refetchType: 'none' })
         void client.invalidateQueries({ queryKey: ['overview'], refetchType: 'none' })
-        if (drawerUserId) {
-          void client.invalidateQueries({ queryKey: ['user', drawerUserId], refetchType: 'none' })
-        }
+        void client.invalidateQueries({ queryKey: ['user', id], exact: true, refetchType: 'none' })
       }
     },
     onSuccess: async (updated, variables) => {
@@ -80,21 +80,43 @@ export function UsersPage() {
   })
 
   const locking = selected?.status === 'ACTIVE'
-  const uncertain = statusChange.isError && isUncertainWrite(statusChange.error)
+  const write = statusChange.variables
+  const uncertain = statusChange.isError && isUncertainWrite(statusChange.error) &&
+    !!write?.sentSession && write.sentSession === currentSession
 
   async function refreshStatus() {
-    const [listResult, detailResult] = await Promise.all([
-      users.refetch(),
-      drawerUserId ? userDetail.refetch() : Promise.resolve(null),
-    ])
-    if (listResult.isSuccess && (!drawerUserId || detailResult?.isSuccess)) {
-      statusChange.reset()
-      setSelected(null)
-      setMessage('Đã tải lại trạng thái tài khoản.')
+    if (!uncertain || !write || getSession() !== write.sentSession || manualRefreshing) return
+
+    setManualRefreshing(true)
+    try {
+      const queryKey = ['user', write.id]
+      await client.cancelQueries({ queryKey, exact: true })
+      if (getSession() !== write.sentSession) return
+
+      const results = await Promise.allSettled([
+        users.refetch({ throwOnError: true }),
+        client.fetchQuery({
+          queryKey,
+          staleTime: 0,
+          queryFn: async ({ signal }) => {
+            const detail = await getUserDetail(write.id, signal)
+            if (detail.id !== write.id) throw new Error('Phản hồi không khớp tài khoản đã thao tác.')
+            return detail
+          },
+        }),
+      ])
+      if (getSession() === write.sentSession && results.every(result => result.status === 'fulfilled')) {
+        statusChange.reset()
+        setSelected(null)
+        setMessage('Đã tải lại trạng thái tài khoản.')
+      }
+    } finally {
+      setManualRefreshing(false)
     }
   }
 
   function openConfirm(user: AdminUser) {
+    if (uncertain || statusChange.isPending || manualRefreshing) return
     statusChange.reset()
     setMessage('')
     setSelected(user)
@@ -111,7 +133,7 @@ export function UsersPage() {
           <button
             type="button"
             className="button secondary"
-            disabled={users.isFetching || userDetail.isFetching}
+            disabled={manualRefreshing}
             onClick={() => void refreshStatus()}
           >
             Tải lại trạng thái
@@ -266,7 +288,7 @@ export function UsersPage() {
           actionDisabled={uncertain || statusChange.isPending || users.isFetching || userDetail.isFetching}
           disableDismiss={selected !== null || statusChange.isPending}
           uncertain={uncertain}
-          refreshing={users.isFetching || userDetail.isFetching}
+          refreshing={manualRefreshing}
           onRefreshStatus={() => void refreshStatus()}
         />
       )}
@@ -277,7 +299,7 @@ export function UsersPage() {
           confirmLabel={locking ? 'Xác nhận khóa' : 'Xác nhận mở khóa'}
           error={statusChange.isError ? errorMessage(statusChange.error) : ''}
           uncertain={uncertain}
-          pending={statusChange.isPending || (uncertain && (users.isFetching || userDetail.isFetching))}
+          pending={statusChange.isPending || manualRefreshing}
           onDismiss={() => setSelected(null)}
           onConfirm={() => statusChange.mutate({
             id: selected.id,
