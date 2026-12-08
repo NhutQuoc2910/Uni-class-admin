@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
@@ -14,6 +15,8 @@ import {
   type AdminMaterialItem,
 } from '../services/academicsService'
 import { downloadAdminCsv } from '../services/exportService'
+import { App } from '../App'
+import { api } from '../services/api'
 import { setSession } from '../services/session'
 import { AcademicsPage } from './AcademicsPage'
 
@@ -27,6 +30,12 @@ vi.mock('../services/academicsService', () => ({
 vi.mock('../services/exportService', () => ({
   downloadAdminCsv: vi.fn(),
 }))
+
+const originalAdapter = api.defaults.adapter
+const downloadAdapter = vi.fn<AxiosAdapter>()
+const downloadBlob = new Blob(['sample'], { type: 'application/pdf' })
+const createObjectURL = vi.fn(() => 'blob:http://localhost/sample')
+const revokeObjectURL = vi.fn()
 
 const sampleSummary: AdminAcademicsSummary = {
   assignmentCount: 5,
@@ -178,12 +187,12 @@ function LocationDisplay() {
   return <div data-testid="location-search">{loc.search}</div>
 }
 
-function renderAcademics(initialEntry = '/academics') {
+function renderAcademics(initialEntry = '/academics', withApp = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
+        {withApp ? <App /> : <Routes>
           <Route
             path="/academics"
             element={
@@ -194,7 +203,7 @@ function renderAcademics(initialEntry = '/academics') {
             }
           />
           <Route path="/classes/:id" element={<div>Trang lớp</div>} />
-        </Routes>
+        </Routes>}
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -202,6 +211,19 @@ function renderAcademics(initialEntry = '/academics') {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  api.defaults.adapter = downloadAdapter
+  downloadAdapter.mockImplementation(async config => ({
+    config,
+    data: downloadBlob,
+    status: 200,
+    statusText: 'OK',
+    headers: new AxiosHeaders(),
+  }))
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = createObjectURL
+    static revokeObjectURL = revokeObjectURL
+  })
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   setSession({
     token: 'admin-token',
     user: { id: 'a1', fullName: 'Quản trị', email: 'admin@uit.vn', role: 'ROLE_ADMIN' },
@@ -225,7 +247,12 @@ beforeEach(() => {
   vi.mocked(downloadAdminCsv).mockResolvedValue('uniclass-assignments-20261130-2100.csv')
 })
 
-afterEach(() => setSession(null))
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
+  setSession(null)
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 it('hiển thị bộ lọc và bảng trước khi tải xong thống kê, lọc chờ chấm và xuất CSV', async () => {
   const actor = userEvent.setup()
@@ -279,9 +306,11 @@ it('đọc tab và classId trực tiếp từ URL, lọc đồng bộ KPI + bả
   )
 
   const slideRow = screen.getByText('Slide Chương 1').closest('tr')!
-  const internalLink = within(slideRow).getByRole('link', { name: /Mở tệp/i })
-  expect(internalLink).toHaveAttribute('href', '/api/v1/storage/files/materials/ch1.pdf')
-  expect(internalLink).toHaveAttribute('rel', 'noopener noreferrer')
+  await actor.click(within(slideRow).getByRole('button', { name: 'Tải tệp' }))
+  expectDownload('/api/v1/storage/files/materials/ch1.pdf')
+  expect(createObjectURL).toHaveBeenCalledWith(downloadBlob)
+  expect(vi.mocked(HTMLAnchorElement.prototype.click).mock.instances[0]).toHaveAttribute('download', 'ch1.pdf')
+  expect(revokeObjectURL).not.toHaveBeenCalled()
   expect(within(slideRow).queryByText(/Liên kết ngoài/i)).not.toBeInTheDocument()
 
   const extRow = screen.getByText('Tài liệu tham khảo ngoài').closest('tr')!
@@ -313,4 +342,108 @@ it('đọc tab và classId trực tiếp từ URL, lọc đồng bộ KPI + bả
       expect.any(AbortSignal),
     )
   })
+})
+
+function expectDownload(path: string) {
+  expect(downloadAdapter).toHaveBeenCalledWith(expect.objectContaining({ responseType: 'blob' }))
+  const config = downloadAdapter.mock.lastCall![0]
+  expect(api.getUri(config)).toBe(path)
+  expect(config.headers.get('Authorization')).toBe('Bearer admin-token')
+}
+
+function rejectDownload(status: number) {
+  downloadAdapter.mockImplementationOnce(async config => {
+    throw new AxiosError('Download failed', undefined, config, undefined, {
+      config,
+      data: new Blob(),
+      status,
+      statusText: String(status),
+      headers: new AxiosHeaders(),
+    })
+  })
+}
+
+it('tải tệp đề và bài nộp qua API xác thực', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(getAssignmentDetail).mockResolvedValueOnce({
+    ...sampleDetail,
+    attachmentUrl: '/api/v1/storage/files/assignments/spec.pdf',
+    attachmentExternalLink: false,
+  })
+  renderAcademics()
+
+  await actor.click(await screen.findByRole('button', { name: 'Xem chi tiết' }))
+  const drawer = within(await screen.findByRole('dialog'))
+  await actor.click(await drawer.findByRole('button', { name: 'Tải tệp đính kèm' }))
+  expectDownload('/api/v1/storage/files/assignments/spec.pdf')
+
+  await actor.click(drawer.getByRole('button', { name: 'Tải bài nộp' }))
+  expectDownload('/api/v1/storage/files/submissions/an.pdf')
+  expect(createObjectURL).toHaveBeenCalledTimes(2)
+})
+
+it('mở liên kết ngoài dưới dạng liên kết trình duyệt mà không gọi API', async () => {
+  const actor = userEvent.setup()
+  renderAcademics()
+
+  await actor.click(await screen.findByRole('button', { name: 'Xem chi tiết' }))
+  const drawer = within(await screen.findByRole('dialog'))
+  for (const [name, url] of [
+    ['Mở tệp đính kèm', 'https://drive.google.com/file/d/spec1'],
+    ['Mở bài nộp', 'https://github.com/chau/repo'],
+  ]) {
+    const link = await drawer.findByRole('link', { name })
+    expect(link).toHaveAttribute('href', url)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    link.addEventListener('click', event => event.preventDefault(), { once: true })
+    await actor.click(link)
+  }
+  expect(downloadAdapter).not.toHaveBeenCalled()
+})
+
+it.each([
+  '//files.example.test/api/v1/storage/files/materials/ch1.pdf',
+  '/api/v1/storage/files/materials/%2e%2e',
+  '/api/v1/users/me',
+])('không gửi JWT cho đường dẫn ngoài hợp đồng %s', async path => {
+  vi.mocked(listMaterials).mockResolvedValueOnce({
+    items: [{ ...sampleMaterials[0], downloadUrl: path }],
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    availableSemesters: [],
+  })
+  renderAcademics('/academics?tab=materials')
+
+  const row = within((await screen.findByText('Slide Chương 1')).closest('tr')!)
+  expect(row.getByText('Liên kết không hợp lệ')).toBeInTheDocument()
+  expect(row.queryByRole('button', { name: 'Tải tệp' })).not.toBeInTheDocument()
+  expect(row.queryByRole('link', { name: 'Mở tệp' })).not.toBeInTheDocument()
+  expect(downloadAdapter).not.toHaveBeenCalled()
+})
+
+it.each([
+  [403, 'Bạn không có quyền tải tệp này.'],
+  [404, 'Không tìm thấy tệp.'],
+])('hiện lỗi tải tệp HTTP %d tại dòng học liệu', async (status, message) => {
+  const actor = userEvent.setup()
+  rejectDownload(status)
+  renderAcademics('/academics?tab=materials')
+
+  const row = within((await screen.findByText('Slide Chương 1')).closest('tr')!)
+  await actor.click(row.getByRole('button', { name: 'Tải tệp' }))
+  expect(await row.findByRole('alert')).toHaveTextContent(message)
+  expect(createObjectURL).not.toHaveBeenCalled()
+})
+
+it('hiện thông báo đăng nhập lại khi API tải tệp trả 401', async () => {
+  const actor = userEvent.setup()
+  rejectDownload(401)
+  renderAcademics('/academics?tab=materials', true)
+
+  await actor.click(await screen.findByRole('button', { name: 'Tải tệp' }))
+  expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị viên' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+  expect(createObjectURL).not.toHaveBeenCalled()
 })

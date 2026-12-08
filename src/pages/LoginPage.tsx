@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useTheme } from '../context/ThemeContext'
 import { errorMessage } from '../services/api'
 import { loginAdmin } from '../services/authService'
-import { setSession, useSession } from '../services/session'
+import { hasSessionExpired, setSession, useSession } from '../services/session'
 
 const ALLOWED_REDIRECT_PATH = /^\/(?:classes(?:\/[\w-]+)?|users|attendance|academics)$/
 
@@ -37,7 +37,9 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => hasSessionExpired()
+    ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+    : '')
 
   if (session) {
     const destination = resolveSafeRedirect(location.state?.from)

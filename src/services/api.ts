@@ -33,7 +33,7 @@ api.interceptors.response.use(undefined, (error: unknown) => {
   if (axios.isAxiosError(error) && error.response?.status === 401) {
     const session = getSession()
     if (session && error.config?.headers.get('Authorization') === 'Bearer ' + session.token) {
-      setSession(null)
+      setSession(null, 'expired')
     }
   }
   return Promise.reject(error)

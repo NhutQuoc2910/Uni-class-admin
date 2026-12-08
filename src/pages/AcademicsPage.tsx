@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   Download,
-  ExternalLink,
   Eye,
   Megaphone,
   Search,
@@ -9,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { AcademicFileAction } from '../components/academics/AcademicFileAction'
 import { AssignmentDetailDrawer } from '../components/academics/AssignmentDetailDrawer'
 import { CustomSelect } from '../components/common/CustomSelect'
 import { ActiveClassFilter, ListSummary } from '../components/common/ListFilters'
@@ -563,15 +563,13 @@ export function AcademicsPage() {
                               {item.category === 'FILE' ? (
                                 item.downloadUrl ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <a
-                                      href={item.downloadUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
+                                    <AcademicFileAction
+                                      key={item.downloadUrl}
+                                      path={item.downloadUrl}
+                                      label="tệp"
                                       className="button secondary small inline-flex items-center gap-1.5"
-                                    >
-                                      <ExternalLink size={14} aria-hidden="true" />
-                                      Mở tệp
-                                    </a>
+                                      showIcon
+                                    />
                                     {item.externalLink && (
                                       <span className="status-badge neutral">
                                         Liên kết ngoài{host ? ` (${host})` : ''}
