@@ -135,6 +135,10 @@ export function getAssignmentDetail(id: string, signal?: AbortSignal) {
   })
 }
 
+export function getMaterialDetail(id: string, signal?: AbortSignal) {
+  return request<AdminMaterialItem>({ url: `/admin/academics/materials/${encodeURIComponent(id)}`, signal })
+}
+
 export function listMaterials(
   filters: {
     q?: string

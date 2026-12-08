@@ -11,6 +11,7 @@ import { QueryState } from '../components/common/QueryState'
 import { SemesterFilter } from '../components/common/SemesterFilter'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { readAdminView } from '../components/layout/adminNavigation'
+import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
 import { errorMessage, isUncertainWrite } from '../services/api'
 import {
@@ -69,10 +70,9 @@ export function AttendancePage() {
   const [studentQuery, setStudentQuery] = useState('')
   const [studentAlertPage, setStudentAlertPage] = useState(0)
 
-  const [drawerSessionId, setDrawerSessionId] = useState<string | null>(null)
+  const [drawerSessionId, setDrawerSessionId] = useDetailParam('sessionId', activeTab === 'sessions')
   const [confirmTarget, setConfirmTarget] = useState<AdminAttendanceSessionItem | null>(null)
   const [statusMessage, setStatusMessage] = useState('')
-  const [uncertainSession, setUncertainSession] = useState<AdminSession | null>(null)
   const [manualRefreshing, setManualRefreshing] = useState(false)
   const [reloadFailed, setReloadFailed] = useState(false)
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
@@ -135,7 +135,6 @@ export function AttendancePage() {
         return
       }
       if (isUncertainWrite(error)) {
-        setUncertainSession(variables.sentSession)
         setReloadFailed(false)
         void Promise.all([
           client.invalidateQueries({ queryKey: ['attendance-summary'], refetchType: 'none' }),
@@ -153,7 +152,6 @@ export function AttendancePage() {
       if (!variables.sentSession || getSession() !== variables.sentSession) {
         return
       }
-      setUncertainSession(null)
       setReloadFailed(false)
       setConfirmTarget(null)
       setStatusMessage(`Đã đóng phiên điểm danh lớp ${closedItem.classCode}.`)
@@ -170,34 +168,42 @@ export function AttendancePage() {
     },
   })
 
-  const uncertain =
-    closeMutation.isError &&
-    isUncertainWrite(closeMutation.error) &&
-    uncertainSession !== null &&
-    currentSession === uncertainSession
+  const write = closeMutation.variables
+  const uncertain = closeMutation.isError && isUncertainWrite(closeMutation.error) &&
+    !!write?.sentSession && write.sentSession === currentSession
 
   const actionLocked = uncertain || closeMutation.isPending || manualRefreshing
 
   async function refreshStatus() {
-    const refreshSession = getSession()
+    if (!uncertain || !write || getSession() !== write.sentSession || manualRefreshing) return
+
     setManualRefreshing(true)
     setReloadFailed(false)
     try {
-      const [summaryRes, listRes, detailRes] = await Promise.all([
-        summary.refetch(),
-        sessions.refetch(),
-        drawerSessionId ? sessionDetail.refetch() : Promise.resolve(null),
+      const { sessionId } = write.session
+      const queryKey = ['attendance-session', sessionId]
+      await client.cancelQueries({ queryKey, exact: true })
+      if (getSession() !== write.sentSession) return
+
+      const results = await Promise.allSettled([
+        summary.refetch({ throwOnError: true }),
+        sessions.refetch({ throwOnError: true }),
+        client.fetchQuery({
+          queryKey,
+          staleTime: 0,
+          queryFn: async ({ signal }) => {
+            const detail = await getAttendanceSessionDetail(sessionId, signal)
+            if (detail.sessionId !== sessionId) throw new Error('Phản hồi không khớp phiên điểm danh đã thao tác.')
+            return detail
+          },
+        }),
       ])
-      const allSucceeded =
-        summaryRes.isSuccess &&
-        listRes.isSuccess &&
-        (!drawerSessionId || Boolean(detailRes?.isSuccess))
-      if (allSucceeded && refreshSession !== null && getSession() === refreshSession) {
+      if (getSession() !== write.sentSession) return
+      if (results.every(result => result.status === 'fulfilled')) {
         closeMutation.reset()
-        setUncertainSession(null)
         setConfirmTarget(null)
         setStatusMessage('Đã tải lại trạng thái điểm danh.')
-      } else if (refreshSession !== null && getSession() === refreshSession) {
+      } else {
         setReloadFailed(true)
       }
     } finally {
@@ -206,7 +212,7 @@ export function AttendancePage() {
   }
 
   function openConfirm(session: AdminAttendanceSessionItem) {
-    if (uncertain) return
+    if (actionLocked) return
     closeMutation.reset()
     setReloadFailed(false)
     setStatusMessage('')

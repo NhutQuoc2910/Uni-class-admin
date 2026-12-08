@@ -192,6 +192,7 @@ export function Sidebar({
                 <ul id={groupId} className="sidebar-subnav" hidden={!isExpanded}>
                   {[first, second].map(page => {
                     const next = isCurrentGroup ? new URLSearchParams(params) : new URLSearchParams()
+                    for (const detail of ['assignmentId', 'materialId', 'sessionId']) next.delete(detail)
                     if (page.id === second.id) next.set('tab', page.id)
                     else next.delete('tab')
 

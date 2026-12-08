@@ -20,12 +20,14 @@ import { readAdminView } from '../components/layout/adminNavigation'
 import {
   getAcademicsSummary,
   getAssignmentDetail,
+  getMaterialDetail,
   listAssignments,
   listMaterials,
   type AdminMaterialItem,
   type AssignmentStatus,
   type MaterialCategory,
 } from '../services/academicsService'
+import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
 
 const number = new Intl.NumberFormat('vi-VN')
@@ -55,13 +57,17 @@ function extractHost(rawUrl?: string | null): string | null {
   }
 }
 
-function MaterialAnnouncementDrawer({
-  item,
-  onClose,
+function MaterialDetailDrawer({
+  item, loading, error, onRetry, onClose,
 }: {
-  item: AdminMaterialItem
+  item?: AdminMaterialItem
+  loading: boolean
+  error: unknown
+  onRetry: () => void
   onClose: () => void
 }) {
+  const isFile = item?.category === 'FILE'
+  const label = item && !isFile ? 'Nội dung thông báo' : 'Chi tiết học liệu'
   const asideRef = useRef<HTMLElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -109,39 +115,46 @@ function MaterialAnnouncementDrawer({
         className="drawer-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="Nội dung thông báo"
+        aria-label={label}
         onClick={event => event.stopPropagation()}
       >
         <div className="drawer-head">
           <div>
-            <h2>{item.title}</h2>
-            <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-              <span className="font-mono-num">{item.classCode}</span> — {item.className} · {formatDateTime(item.createdAt)}
-            </p>
+            <h2>{item?.title ?? label}</h2>
+            {item && <p className="text-sm text-[var(--text-secondary)] mt-0.5">
+              <span className="font-mono-num">{item.classCode}</span> — {item.className} · {item.semester} · {formatDateTime(item.createdAt)}
+            </p>}
           </div>
           <button
             ref={closeBtnRef}
             type="button"
             className="button secondary small"
-            aria-label="Đóng nội dung thông báo"
+            aria-label={isFile ? 'Đóng chi tiết học liệu' : 'Đóng nội dung thông báo'}
             onClick={onClose}
           >
             <X size={16} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="grid gap-3">
-          <div>
-            <span className={`status-badge ${item.category === 'URGENT_ANNOUNCEMENT' ? 'locked' : 'neutral'}`}>
-              {item.category === 'URGENT_ANNOUNCEMENT' ? 'Thông báo khẩn' : 'Thông báo lớp học'}
-            </span>
-          </div>
-          <div className="bento-inset p-4">
-            <p className="text-sm whitespace-pre-wrap break-words text-[var(--text-primary)]">
-              {item.announcementContent || 'Không có nội dung chi tiết.'}
-            </p>
-          </div>
-        </div>
+        <QueryState loading={loading} error={error} retry={onRetry}>
+          {item && (isFile ? (
+            item.downloadUrl
+              ? <AcademicFileAction path={item.downloadUrl} label="tệp" className="button secondary small" showIcon />
+              : <p className="notice">Liên kết không hợp lệ</p>
+          ) : (
+            <div className="grid gap-3">
+              <div>
+                <span className={`status-badge ${item.category === 'URGENT_ANNOUNCEMENT' ? 'locked' : 'neutral'}`}>
+                  {item.category === 'URGENT_ANNOUNCEMENT' ? 'Thông báo khẩn' : 'Thông báo lớp học'}
+                </span>
+              </div>
+              <div className="bento-inset p-4">
+                <p className="text-sm whitespace-pre-wrap break-words text-[var(--text-primary)]">
+                  {item.announcementContent || 'Không có nội dung chi tiết.'}
+                </p>
+              </div>
+            </div>))}
+        </QueryState>
       </aside>
     </div>
   )
@@ -164,8 +177,13 @@ export function AcademicsPage() {
   const [materialCategory, setMaterialCategory] = useState<MaterialCategory | ''>('')
   const [materialPage, setMaterialPage] = useState(0)
 
-  const [drawerAssignmentId, setDrawerAssignmentId] = useState<string | null>(null)
-  const [announcementDrawerItem, setAnnouncementDrawerItem] = useState<AdminMaterialItem | null>(null)
+  const [drawerAssignmentId, setDrawerAssignmentId] = useDetailParam('assignmentId', activeTab === 'assignments')
+  const [materialId, setMaterialId] = useDetailParam('materialId', activeTab === 'materials')
+  const materialDetail = useQuery({
+    queryKey: ['academics-material', materialId],
+    queryFn: ({ signal }) => getMaterialDetail(materialId!, signal),
+    enabled: Boolean(materialId),
+  })
   const { exportingKey, exportError, exportNotice, clearExportFeedback, runExport } = useCsvExport<'assignments' | 'materials'>()
 
   useEffect(() => clearExportFeedback(), [activeTab, clearExportFeedback])
@@ -585,7 +603,7 @@ export function AcademicsPage() {
                                 <button
                                   type="button"
                                   className="button secondary small inline-flex items-center gap-1.5"
-                                  onClick={() => setAnnouncementDrawerItem(item)}
+                                  onClick={() => setMaterialId(item.id)}
                                 >
                                   <Megaphone size={14} aria-hidden="true" />
                                   Xem nội dung
@@ -618,10 +636,14 @@ export function AcademicsPage() {
         />
       )}
 
-      {announcementDrawerItem && (
-        <MaterialAnnouncementDrawer
-          item={announcementDrawerItem}
-          onClose={() => setAnnouncementDrawerItem(null)}
+      {materialId && (
+        <MaterialDetailDrawer
+          key={materialId}
+          item={materialDetail.data}
+          loading={materialDetail.isPending}
+          error={materialDetail.error}
+          onRetry={() => void materialDetail.refetch()}
+          onClose={() => setMaterialId(null)}
         />
       )}
     </div>

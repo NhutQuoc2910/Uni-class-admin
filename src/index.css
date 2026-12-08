@@ -666,6 +666,46 @@ h3 {
 }
 .topbar-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 
+.quick-search { position: relative; }
+.quick-search-field {
+  display: flex; align-items: center; gap: 8px; width: clamp(156px, 18vw, 270px);
+  padding: 0 12px; min-height: 38px; background: var(--bg-elevated); color: var(--text-secondary);
+  border: 1px solid var(--border-subtle); border-radius: 12px;
+}
+.quick-search-field:focus-within { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.quick-search-field input {
+  flex: 1; min-width: 0; width: 100%; padding: 7px 0; font: inherit; font-size: .85rem;
+  color: var(--text-primary); background: transparent; border: 0; outline: 0;
+}
+.quick-search .quick-search-trigger { display: none; }
+.quick-search-popup {
+  position: absolute; z-index: 1; right: 0; top: calc(100% + 6px); width: min(25rem, 85vw);
+  max-height: min(55dvh, 26rem); overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--border-subtle); border-radius: 12px;
+  background: var(--bg-surface); box-shadow: var(--card-shadow);
+}
+.quick-search-popup li, .quick-search-feedback {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px;
+}
+.quick-search-popup li { cursor: pointer; }
+.quick-search-popup li:hover, .quick-search-popup li[aria-selected="true"] { background: var(--bg-inset); }
+.quick-search-popup p { padding: 12px; color: var(--text-secondary); }
+.quick-search-copy { min-width: 0; display: grid; overflow-wrap: anywhere; }
+.quick-search-copy small { color: var(--text-secondary); }
+.quick-search-kind { flex-shrink: 0; font-size: .72rem; font-weight: 700; color: var(--accent-pill-fg); background: var(--accent-pill-bg); border-radius: 8px; padding: 2px 7px; }
+@media (max-width: 760px) {
+  .quick-search .quick-search-trigger { display: inline-flex; }
+  .quick-search-field { display: none; }
+  .quick-search.expanded .quick-search-field, .quick-search-popup {
+    position: absolute; left: 10px; right: 10px; width: auto;
+  }
+  .quick-search.expanded { position: static; }
+  .quick-search.expanded .quick-search-field {
+    display: flex; top: 50%; transform: translateY(-50%); min-height: 44px;
+    z-index: 1; background: var(--bg-surface);
+  }
+  .quick-search-popup { top: 100%; }
+}
 .theme-switch {
   display: inline-flex;
   align-items: center;

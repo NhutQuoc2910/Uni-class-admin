@@ -51,7 +51,25 @@ vi.mock('../services/exportService', () => ({
   downloadAdminCsv: vi.fn(),
 }))
 
+vi.mock('../services/searchService', { spy: true })
+
 afterEach(() => setSession(null))
+
+it('bỏ gợi ý đến trễ sau đăng xuất', async () => {
+  const { searchAdmin } = await import('../services/searchService')
+  let finish!: (value: Awaited<ReturnType<typeof searchAdmin>>) => void
+  vi.mocked(searchAdmin).mockReturnValueOnce(new Promise(done => { finish = done }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  setSession({ token: 'demo', user: { id: 'a', role: 'ROLE_ADMIN', fullName: 'Admin', email: 'a@test' } })
+  vi.mocked(listUsers).mockResolvedValue({ items: [], page: 0, size: 20, totalElements: 0 })
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/users']}><App /></MemoryRouter></QueryClientProvider>)
+  await userEvent.type(screen.getByRole('combobox', { name: 'Tìm trong UniClass' }), 'NT118')
+  await waitFor(() => expect(searchAdmin).toHaveBeenCalled())
+  act(() => setSession(null))
+  await act(async () => finish({ items: [{ id: 'a', type: 'CLASS', title: 'Gợi ý riêng', subtitle: 'HK1' }] }))
+  expect(screen.queryByText('Gợi ý riêng')).toBeNull()
+  expect(client.getQueryCache().findAll({ queryKey: ['admin-search'] })).toHaveLength(0)
+})
 
 it('xóa dữ liệu quản trị khi hết phiên dù yêu cầu lưu trữ trả kết quả sau đó', async () => {
   const actor = userEvent.setup()

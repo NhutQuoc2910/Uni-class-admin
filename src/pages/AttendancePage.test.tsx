@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
-import { Link, MemoryRouter, useLocation } from 'react-router-dom'
+import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   closeAttendanceSession,
@@ -374,6 +374,55 @@ it('hiển thị nút tải lại trạng thái ngoài trang khi đóng từ dò
       expect(btn).toBeEnabled()
     }
   })
+})
+
+it('giữ khóa sau Back khi danh sách tải được nhưng chi tiết phiên đã gửi chưa xác minh được', async () => {
+  const actor = userEvent.setup()
+  const timeout = new AxiosError('Gateway timeout')
+  timeout.response = { status: 504, data: {} } as typeof timeout.response
+  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(timeout)
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
+  let back!: () => void
+  function HistoryControls() {
+    const navigate = useNavigate()
+    back = () => navigate(-1)
+    return null
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/attendance?classId=another', '/attendance?sessionId=sess-open']} initialIndex={1}>
+        <HistoryControls />
+        <AttendancePage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  const drawer = await screen.findByRole('dialog', { name: /Chi tiết phiên điểm danh/i })
+  await actor.click(await within(drawer).findByRole('button', { name: 'Đóng phiên điểm danh' }))
+  const confirm = screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })
+  await actor.click(within(confirm).getByRole('button', { name: 'Xác nhận đóng phiên' }))
+  const reload = await within(confirm).findByRole('button', { name: 'Tải lại trạng thái' })
+  expect(closeAttendanceSession).toHaveBeenCalledExactlyOnceWith('sess-open')
+
+  vi.mocked(listAttendanceSessions).mockResolvedValue({
+    page: 0, size: 20, totalElements: 0, items: [], availableSemesters: [],
+  })
+  await act(async () => { back() })
+  expect(screen.queryByRole('dialog', { name: /Chi tiết phiên điểm danh/i })).not.toBeInTheDocument()
+  vi.mocked(getAttendanceSessionDetail).mockClear()
+  vi.mocked(getAttendanceSessionDetail).mockRejectedValueOnce(new Error('Mất kết nối khi tải chi tiết'))
+
+  await actor.click(reload)
+  await waitFor(() => expect(getAttendanceSessionDetail).toHaveBeenCalledExactlyOnceWith('sess-open', expect.anything()))
+  await waitFor(() => expect(reload).toBeEnabled())
+  expect(screen.queryByText('Đã tải lại trạng thái điểm danh.')).not.toBeInTheDocument()
+
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValueOnce({ ...openSessionDetail, status: 'CLOSED' })
+  await actor.click(reload)
+  await screen.findByText('Đã tải lại trạng thái điểm danh.')
+  expect(client.getQueryData<AdminAttendanceSessionDetail>(['attendance-session', 'sess-open'])?.status).toBe('CLOSED')
+  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
 })
 
 it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộp xác nhận sau lỗi 504', async () => {

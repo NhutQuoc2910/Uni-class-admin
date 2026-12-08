@@ -1,3 +1,4 @@
+import { AdminQuickSearch } from './AdminQuickSearch'
 import { Menu, Moon, Sun } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { useTheme } from '../../context/ThemeContext'
@@ -77,6 +78,7 @@ export function TopHeaderBar({ onOpenMobile }: { onOpenMobile: () => void }) {
       </div>
 
       <div className="topbar-right">
+        <AdminQuickSearch key={pathname + search} />
         <button
           type="button"
           role="switch"
