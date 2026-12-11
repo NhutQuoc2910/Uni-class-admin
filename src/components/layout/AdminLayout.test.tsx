@@ -16,7 +16,7 @@ function renderLayout(entry = '/') {
             <Route index element={<div>Nội dung Tổng quan</div>} />
             <Route path="users" element={<div>Nội dung Tài khoản</div>} />
             <Route path="classes" element={<div>Nội dung Lớp học</div>} />
-            <Route path="attendance" element={<div>Nội dung Điểm danh QR</div>} />
+            <Route path="attendance" element={<div>Nội dung Điểm danh</div>} />
             <Route path="academics" element={<div>Nội dung Học liệu và Bài tập</div>} />
           </Route>
         </Routes>
@@ -53,7 +53,7 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Tài khoản' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Lớp học' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Điểm danh QR' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Điểm danh' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('button', { name: 'Học liệu & Bài tập' })).toHaveAttribute('aria-expanded', 'false')
 
     const collapseBtn = screen.getByRole('button', { name: 'Thu gọn thanh bên' })
@@ -80,7 +80,7 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     const actor = userEvent.setup()
     renderLayout('/academics?tab=materials&classId=cls-1&semester=HK1')
     const academicGroup = screen.getByRole('button', { name: 'Học liệu & Bài tập' })
-    const attendanceGroup = screen.getByRole('button', { name: 'Điểm danh QR' })
+    const attendanceGroup = screen.getByRole('button', { name: 'Điểm danh' })
     expect(academicGroup).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('link', { name: 'Học liệu & Thông báo' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { level: 1, name: 'Học liệu & Thông báo' })).toBeInTheDocument()
@@ -103,7 +103,7 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     const actor = userEvent.setup()
     localStorage.setItem('uniclass_admin_sidebar', 'collapsed')
     renderLayout()
-    await actor.click(screen.getByRole('button', { name: 'Điểm danh QR' }))
+    await actor.click(screen.getByRole('button', { name: 'Điểm danh' }))
     expect(screen.getByRole('link', { name: 'Phiên điểm danh' })).toHaveAttribute('href', '/attendance')
     expect(localStorage.getItem('uniclass_admin_sidebar')).toBe('expanded')
   })
@@ -113,7 +113,7 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     renderLayout('/users')
     const navigation = screen.getByRole('navigation', { name: 'Điều hướng quản trị' })
     const users = within(navigation).getByRole('link', { name: 'Tài khoản' })
-    const attendance = within(navigation).getByRole('button', { name: 'Điểm danh QR' })
+    const attendance = within(navigation).getByRole('button', { name: 'Điểm danh' })
     const academics = within(navigation).getByRole('button', { name: 'Học liệu & Bài tập' })
 
     vi.spyOn(users, 'offsetTop', 'get').mockReturnValue(46)

@@ -451,7 +451,7 @@ it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộ
   await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Đóng phiên điểm danh' })).toBeEnabled())
 })
 
-it('xuất CSV đúng endpoint cho từng tab Phiên QR, Cảnh báo lớp và Cảnh báo sinh viên', async () => {
+it('xuất CSV đúng endpoint cho từng tab Phiên điểm danh, Cảnh báo lớp và Cảnh báo sinh viên', async () => {
   const actor = userEvent.setup()
   vi.mocked(downloadAdminCsv).mockResolvedValue('uniclass-attendance.csv')
 
@@ -481,7 +481,7 @@ it('hiển thị bộ lọc Học kỳ trong thanh bộ lọc và lọc lại da
   const actor = userEvent.setup()
   renderAttendance('/attendance?classId=class-1&semester=HK1')
 
-  const list = screen.getByRole('region', { name: 'Danh sách phiên điểm danh QR' })
+  const list = screen.getByRole('region', { name: 'Danh sách phiên điểm danh' })
   expect(within(list).getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('HK1')
 
   await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
@@ -520,4 +520,16 @@ it('xóa lọc lớp trong cảnh báo sinh viên và giữ góc xem trên URL',
   const params = new URLSearchParams(screen.getByTestId('attendance-search').textContent ?? '')
   expect(params.has('classId')).toBe(false)
   expect(params.get('view')).toBe('students')
+})
+
+it('hiển thị chi tiết phiên GPS với tọa độ và bán kính', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({ ...openSessionDetail, wifiBssid: null })
+  renderAttendance()
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Chi tiết' }))
+  const drawer = await screen.findByRole('dialog', { name: /Chi tiết phiên điểm danh/i })
+  expect(await within(drawer).findByText('Tọa độ GPS')).toBeInTheDocument()
+  expect(within(drawer).getByText('Bán kính cho phép')).toBeInTheDocument()
+  expect(within(drawer).queryByText('WiFi BSSID')).not.toBeInTheDocument()
 })

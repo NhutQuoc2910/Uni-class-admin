@@ -231,15 +231,17 @@ export function AttendanceSessionDrawer({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                <div className="bento-inset p-3">
-                  <div className="flex items-center gap-1.5 font-bold text-[var(--text-secondary)]">
-                    <Wifi size={13} aria-hidden="true" /> WiFi BSSID
+              <div className={`grid grid-cols-1 ${detail.wifiBssid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5 text-xs`}>
+                {detail.wifiBssid && (
+                  <div className="bento-inset p-3">
+                    <div className="flex items-center gap-1.5 font-bold text-[var(--text-secondary)]">
+                      <Wifi size={13} aria-hidden="true" /> WiFi BSSID
+                    </div>
+                    <div className="font-mono-num mt-1 font-bold text-[var(--text-primary)] truncate">
+                      {detail.wifiBssid}
+                    </div>
                   </div>
-                  <div className="font-mono-num mt-1 font-bold text-[var(--text-primary)] truncate">
-                    {detail.wifiBssid || '—'}
-                  </div>
-                </div>
+                )}
                 <div className="bento-inset p-3">
                   <div className="flex items-center gap-1.5 font-bold text-[var(--text-secondary)]">
                     <MapPin size={13} aria-hidden="true" /> Tọa độ GPS

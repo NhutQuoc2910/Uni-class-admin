@@ -290,7 +290,7 @@ export function AttendancePage() {
       )}
 
       {activeTab === 'sessions' ? (
-        <section className="bento-card overflow-hidden" aria-label="Danh sách phiên điểm danh QR">
+        <section className="bento-card overflow-hidden" aria-label="Danh sách phiên điểm danh">
           <form
             className="filters module-filters"
             onSubmit={event => {
@@ -694,7 +694,7 @@ export function AttendancePage() {
           <strong>
             {confirmTarget.classCode} — {confirmTarget.className}
           </strong>
-          ? Sinh viên sẽ không thể quét mã QR sau khi phiên đóng.
+          ? Kết quả được chốt và sinh viên không thể gửi thêm lượt điểm danh.
         </ConfirmAction>
       )}
     </div>

@@ -2,7 +2,7 @@ import { request } from './api'
 
 export const searchLabels = {
   USER: 'Tài khoản', CLASS: 'Lớp học', ASSIGNMENT: 'Bài tập',
-  MATERIAL: 'Học liệu', ANNOUNCEMENT: 'Thông báo', SESSION: 'Phiên QR',
+  MATERIAL: 'Học liệu', ANNOUNCEMENT: 'Thông báo', SESSION: 'Phiên điểm danh',
 } as const
 
 export interface AdminSearchItem {

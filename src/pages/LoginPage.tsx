@@ -94,7 +94,7 @@ export function LoginPage() {
               Admin Portal
             </span>
           </div>
-          <p className="login-tagline">Hệ thống quản lý lớp học &amp; <span className="whitespace-nowrap">điểm danh QR</span></p>
+          <p className="login-tagline">Hệ thống quản lý lớp học &amp; <span className="whitespace-nowrap">điểm danh</span></p>
         </div>
 
         <div className="login-body">
