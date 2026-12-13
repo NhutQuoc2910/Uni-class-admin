@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Archive, ArrowLeft, BookOpen, CalendarClock, ClipboardList, Pencil, RotateCcw, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -6,15 +6,14 @@ import { semesterSearchParams } from '../lib/semesterFilter'
 import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
 import { ClassForm } from '../components/classes/ClassForm'
 import { ClassMemberDialog } from '../components/classes/ClassMemberDialog'
-import { refreshClassData } from '../components/classes/refreshClassData'
+import { useClassWrite } from '../components/classes/useClassWrite'
 import { ConfirmAction } from '../components/common/ConfirmAction'
 import { QueryState } from '../components/common/QueryState'
 import { ClassDetailSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { Tabs } from '../components/common/Tabs'
-import { errorMessage, isUncertainWrite, responseStatus } from '../services/api'
+import { errorMessage, responseStatus } from '../services/api'
 import { archiveClass, deleteClass, getClassDetail, removeClassMember, restoreClass, type AdminClassMember } from '../services/classService'
-import { getSession, type AdminSession } from '../services/session'
 
 const number = new Intl.NumberFormat('vi-VN')
 const DAY_NAMES: Record<number, string> = {
@@ -31,11 +30,6 @@ type DetailTab = 'overview' | 'members' | 'schedules'
 type Confirmation =
   | { action: 'archive' | 'restore' | 'delete' }
   | { action: 'remove'; member: AdminClassMember }
-
-interface ConfirmedChange {
-  confirmation: Confirmation
-  sentSession: AdminSession | null
-}
 
 const confirmationCopy = {
   archive: { title: 'Lưu trữ lớp', label: 'Xác nhận lưu trữ', done: 'Đã lưu trữ lớp học.' },
@@ -71,7 +65,6 @@ function ClassDetail({ id }: { id: string }) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [form, setForm] = useState<'edit' | 'add-member' | null>(null)
   const [message, setMessage] = useState('')
-  const client = useQueryClient()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const semesterId = params.get('semesterId') ?? undefined
@@ -82,57 +75,63 @@ function ClassDetail({ id }: { id: string }) {
     queryFn: ({ signal }) => getClassDetail(id, signal),
   })
 
-  const change = useMutation({
-    mutationFn: async ({ confirmation }: ConfirmedChange) => {
-      switch (confirmation.action) {
-        case 'archive': await archiveClass(id); break
-        case 'restore': await restoreClass(id); break
-        case 'delete': await deleteClass(id); break
-        case 'remove': await removeClassMember(id, confirmation.member.studentId); break
+  const change = useClassWrite<Confirmation>({
+    mutationKey: ['class-lifecycle', id],
+    classId: id,
+    send: input => {
+      switch (input.action) {
+        case 'archive': return archiveClass(id)
+        case 'restore': return restoreClass(id)
+        case 'delete': return deleteClass(id)
+        case 'remove': return removeClassMember(id, input.member.studentId)
       }
     },
-    onError: (error, { sentSession }) => {
-      if (sentSession && getSession() === sentSession && isUncertainWrite(error)) {
-        void refreshClassData(client, id, 'none')
-      }
-    },
-    onSuccess: async (_result, { confirmation, sentSession }) => {
-      if (!sentSession || getSession() !== sentSession) return
-      if (confirmation.action === 'delete') {
-        await Promise.all([
-          client.invalidateQueries({ queryKey: ['class', id], refetchType: 'none' }),
-          refreshClassData(client),
-        ])
-      } else {
-        await refreshClassData(client, id)
+    verify: async (input, signal) => {
+      try {
+        const fresh = await getClassDetail(id, signal)
+        if (fresh.id !== id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
+        const result = (verified: boolean, notice: string) => ({
+          verified, detail: fresh, notice: verified ? confirmationCopy[input.action].done : notice,
+        })
+        switch (input.action) {
+          case 'archive':
+            return result(fresh.status === 'ARCHIVED', 'Lớp vẫn đang hoạt động. Chưa xác nhận được kết quả lưu trữ.')
+          case 'restore':
+            return result(fresh.status === 'ACTIVE', 'Lớp vẫn đang lưu trữ. Chưa xác nhận được kết quả khôi phục.')
+          case 'delete':
+            return result(false, 'Lớp vẫn xuất hiện. Chưa xác nhận được kết quả xóa.')
+          case 'remove':
+            return result(Array.isArray(fresh.members) && !fresh.members.some(member => member.studentId === input.member.studentId),
+              'Chưa xác nhận được sinh viên đã được gỡ khỏi lớp.')
+        }
+      } catch (error) {
+        if (input.action === 'delete' && responseStatus(error) === 404) return { verified: true, detail: null, notice: '' }
+        throw error
       }
     },
   })
 
   const course = detail.data
   const reportSemesterId = semesterId ? course?.semesterId ?? semesterId : undefined
-  const uncertain = change.isError && isUncertainWrite(change.error)
+  const { uncertain, verifyPending } = change
   const confirmationError = confirmation?.action === 'archive' && responseStatus(change.error) === 409
     ? 'Vui lòng nhờ giảng viên chốt phiên điểm danh đang mở trước khi lưu trữ lớp.'
-    : change.isError
+    : change.error
       ? errorMessage(change.error)
       : ''
-  const disabled = uncertain || change.isPending || detail.isFetching
+  const recoveryMessage = change.verifyError ? errorMessage(change.verifyError) : change.verifyNotice
+  const disabled = uncertain || change.pending || verifyPending || detail.isFetching
 
-  async function refreshStatus() {
-    const sentSession = getSession()
-    const result = await detail.refetch()
-    if (!sentSession || getSession() !== sentSession) return
-    if (change.variables?.confirmation.action === 'delete' && responseStatus(result.error) === 404) {
-      await refreshClassData(client)
-      if (getSession() === sentSession) void navigate(classesLink, { replace: true })
-      return
-    }
-    if (result.isSuccess) {
-      change.reset()
-      setConfirmation(null)
-      setMessage('Đã tải lại trạng thái lớp.')
-    }
+  function finishChange(action: Confirmation['action'], notice: string) {
+    setConfirmation(null)
+    if (action === 'delete') void navigate(classesLink, { replace: true })
+    else setMessage(notice)
+  }
+
+  function refreshStatus() {
+    const action = change.unresolvedInput?.action
+    if (uncertain && action) change.recover(notice => finishChange(action, notice))
+    else void detail.refetch()
   }
 
   function openConfirmation(next: Confirmation) {
@@ -161,14 +160,14 @@ function ClassDetail({ id }: { id: string }) {
         Danh sách lớp học
       </Link>
 
-      {uncertain && !confirmation && (
+      {uncertain && (!confirmation || detail.isError) && (
         <div className="bento-card notice" role="alert">
-          <p>Hãy tải lại trạng thái trước khi thực hiện thao tác khác với lớp học.</p>
+          <p>{recoveryMessage ?? 'Hãy tải lại trạng thái trước khi thực hiện thao tác khác với lớp học.'}</p>
           <button
             type="button"
             className="button secondary"
-            disabled={detail.isFetching}
-            onClick={() => void refreshStatus()}
+            disabled={verifyPending}
+            onClick={refreshStatus}
           >
             Tải lại trạng thái
           </button>
@@ -178,7 +177,7 @@ function ClassDetail({ id }: { id: string }) {
       <QueryState
         loading={detail.isPending}
         error={detail.error}
-        retry={() => void detail.refetch()}
+        retry={refreshStatus}
         skeleton={<ClassDetailSkeleton />}
       >
         {course && (
@@ -475,18 +474,14 @@ function ClassDetail({ id }: { id: string }) {
                 title={confirmationCopy[confirmation.action].title}
                 confirmLabel={confirmationCopy[confirmation.action].label}
                 error={confirmationError}
+                recoveryMessage={recoveryMessage}
                 uncertain={uncertain}
-                pending={change.isPending || (uncertain && detail.isFetching)}
-                onConfirm={() => change.mutate({ confirmation, sentSession: getSession() }, {
-                  onSuccess: (_result, { confirmation, sentSession }) => {
-                    if (!sentSession || getSession() !== sentSession) return
-                    setConfirmation(null)
-                    if (confirmation.action === 'delete') void navigate(classesLink, { replace: true })
-                    else setMessage(confirmationCopy[confirmation.action].done)
-                  },
+                pending={change.pending || verifyPending}
+                onConfirm={() => change.submit(confirmation, () => {
+                  finishChange(confirmation.action, confirmationCopy[confirmation.action].done)
                 })}
                 onDismiss={() => setConfirmation(null)}
-                onRefresh={() => void refreshStatus()}
+                onRefresh={refreshStatus}
               >
                 {confirmation.action === 'archive' && <>Lưu trữ lớp <strong>{course.code}</strong> và giữ lịch sử lớp học?</>}
                 {confirmation.action === 'restore' && <>Khôi phục lớp <strong>{course.code}</strong> về trạng thái đang hoạt động?</>}

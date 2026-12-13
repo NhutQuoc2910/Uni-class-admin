@@ -58,13 +58,16 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
     verify: async (input, signal) => {
       if (course) {
         const detail = await getClassDetail(course.id, signal)
-        const notice = matchesInput(detail, input)
+        if (detail.id !== course.id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
+        const verified = matchesInput(detail, input)
+        const notice = verified
           ? `Lớp ${detail.code} đã có cấu hình vừa gửi.`
           : `Đã tải lại lớp ${detail.code}. Cấu hình hiện tại khác với yêu cầu vừa gửi.`
-        return { detail, notice }
+        return { detail, verified, notice }
       }
       const found = await findSubmittedClass(input, signal)
       return {
+        verified: found,
         notice: found
           ? `Tìm thấy lớp ${input.code} có cấu hình vừa gửi trong học kỳ đã chọn.`
           : `Chưa tìm thấy lớp ${input.code} có cấu hình vừa gửi trong học kỳ đã chọn.`,
@@ -75,6 +78,9 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
   const items = semesters.data ?? []
   const semesterId = semesterChoice ?? items.find(item => item.defaultSelected)?.id ?? ''
   const selected = items.find(item => item.id === semesterId)
+  const mayForcePublic = (id: string) => items.some(item => item.id === id)
+    || (course?.semesterId === id && course.visibilityOverride === 'FORCE_PUBLIC')
+  const permittedVisibility = visibility === 'FORCE_PUBLIC' && !mayForcePublic(semesterId) ? 'AUTO' : visibility
   const sameSemester = Boolean(course && course.semesterId === semesterId)
   const keepCurrentSemester = Boolean(course?.semesterId && !items.some(item => item.id === course.semesterId))
   const inheritedOpen = selected?.enrollmentOpenAt ?? (sameSemester && course?.inheritsSemesterWindow ? course.enrollmentOpenAt : null)
@@ -126,7 +132,7 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
     }
     save.submit({
       code, name, room: room || null, semesterId, lecturerId: lecturer.id, maxStudents, enrollmentOpenAt, enrollmentCloseAt,
-      visibilityOverride: visibility,
+      visibilityOverride: permittedVisibility,
     }, onSaved)
   }
 
@@ -136,7 +142,11 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
         <fieldset disabled={pending || uncertain || verifyPending} className="grid gap-4">
           <label className="field">
             Học kỳ
-            <select required value={selected || sameSemester ? semesterId : ''} onChange={event => setSemesterChoice(event.target.value)}>
+            <select required value={selected || sameSemester ? semesterId : ''} onChange={event => {
+              const id = event.target.value
+              setSemesterChoice(id)
+              if (!mayForcePublic(id) && visibility === 'FORCE_PUBLIC') setVisibility('AUTO')
+            }}>
               <option value="" disabled>Chọn học kỳ</option>
               {keepCurrentSemester && <option value={course?.semesterId ?? ''}>{course?.semester} (kỳ hiện tại của lớp)</option>}
               {items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -199,10 +209,9 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
           </fieldset>
           <label className="field">
             Chế độ đăng ký
-            <select value={visibility} onChange={event => setVisibility(event.target.value as VisibilityOverride)}>
+            <select value={permittedVisibility} onChange={event => setVisibility(event.target.value as VisibilityOverride)}>
               <option value="AUTO">Tự động theo lịch</option>
-              <option value="FORCE_PUBLIC" disabled={semesters.isSuccess && !selected
-                && !(sameSemester && course?.visibilityOverride === 'FORCE_PUBLIC')}>Mở ngay</option>
+              <option value="FORCE_PUBLIC" disabled={!mayForcePublic(semesterId)}>Mở ngay</option>
               <option value="FORCE_PRIVATE">Đóng ngay</option>
             </select>
           </label>
@@ -213,6 +222,7 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
           </p>
         )}
         {verifyError && <p className="error-text mt-3" role="alert">{errorMessage(verifyError)}</p>}
+        {uncertain && !verifyError && save.verifyNotice && <p className="error-text mt-3" role="status">{save.verifyNotice}</p>}
         <div className="dialog-actions">
           <button type="button" className="button secondary" disabled={pending || uncertain || verifyPending} onClick={onDismiss}>Hủy</button>
           {uncertain ? (

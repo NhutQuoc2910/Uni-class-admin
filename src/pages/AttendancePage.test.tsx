@@ -123,6 +123,7 @@ function renderAttendance(initialEntry = '/attendance') {
       <QueryClientProvider client={client}>
         <AttendancePage />
         <Link to="/attendance?tab=alerts">Mở cảnh báo qua URL</Link>
+        <Link to="/attendance?semester=Khong-co">Mở học kỳ không khớp</Link>
         <LocationSearch />
       </QueryClientProvider>
     </MemoryRouter>,
@@ -427,6 +428,31 @@ it('giữ khóa sau Back khi danh sách tải được nhưng chi tiết phiên 
   await actor.click(reload)
   await screen.findByText('Đã tải lại trạng thái điểm danh.')
   expect(client.getQueryData<AdminAttendanceSessionDetail>(['attendance-session', 'sess-open'])?.status).toBe('CLOSED')
+  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
+})
+
+it('đối soát phiên cụ thể dù URL học kỳ không khớp danh mục', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(new AxiosError('Timeout'))
+  renderAttendance()
+
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
+  const confirm = within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' }))
+  await actor.click(confirm.getByRole('button', { name: 'Xác nhận đóng phiên' }))
+  await confirm.findByRole('button', { name: 'Tải lại trạng thái' })
+  await actor.click(confirm.getByRole('button', { name: 'Hủy' }))
+  await actor.click(screen.getByRole('link', { name: 'Mở học kỳ không khớp' }))
+  await screen.findByText(/Vui lòng chọn lại học kỳ/)
+  vi.mocked(getAttendanceSummary).mockClear()
+  vi.mocked(listAttendanceSessions).mockClear()
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({ ...openSessionDetail, status: 'CLOSED' })
+
+  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
+  await screen.findByText('Đã tải lại trạng thái điểm danh.')
+  expect(getAttendanceSessionDetail).toHaveBeenCalledExactlyOnceWith('sess-open', expect.any(AbortSignal))
+  expect(getAttendanceSummary).not.toHaveBeenCalled()
+  expect(listAttendanceSessions).not.toHaveBeenCalled()
   expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
 })
 

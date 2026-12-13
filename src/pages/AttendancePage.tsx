@@ -190,8 +190,9 @@ export function AttendancePage() {
       if (getSession() !== write.sentSession) return
 
       const results = await Promise.allSettled([
-        summary.refetch({ throwOnError: true }),
-        sessions.refetch({ throwOnError: true }),
+        ...(ready && activeTab === 'sessions'
+          ? [summary.refetch({ throwOnError: true }), sessions.refetch({ throwOnError: true })]
+          : []),
         client.fetchQuery({
           queryKey,
           staleTime: 0,
@@ -258,7 +259,7 @@ export function AttendancePage() {
         </div>
       )}
 
-      {ready && uncertain && !confirmTarget && drawerSessionId === null && (
+      {uncertain && !confirmTarget && drawerSessionId === null && (
         <div className="bento-card notice" role="alert">
           <p>
             {reloadFailed

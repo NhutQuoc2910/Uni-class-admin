@@ -13,7 +13,11 @@ interface ClassWrite<Input> {
   mutationKey: string[]
   classId?: string
   send: (input: Input) => Promise<unknown>
-  verify: (input: Input, signal: AbortSignal) => Promise<{ notice: string; detail?: AdminClassDetail }>
+  verify: (input: Input, signal: AbortSignal) => Promise<{
+    verified: boolean
+    notice: string
+    detail?: AdminClassDetail | null
+  }>
 }
 
 export function useClassWrite<Input>({ mutationKey, classId, send, verify }: ClassWrite<Input>) {
@@ -25,8 +29,15 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
     onSuccess: async (_result, { sentSession }) => {
       if (sentSession && getSession() === sentSession) await refreshClassData(client, classId)
     },
-    onError: (error, { sentSession }) => {
-      if (sentSession && getSession() === sentSession && isUncertainWrite(error)) {
+    onError: (error, attempt) => {
+      if (attempt.sentSession && getSession() === attempt.sentSession && isUncertainWrite(error)) {
+        const entry = client.getMutationCache().find({
+          mutationKey,
+          exact: true,
+          predicate: candidate => candidate.state.variables === attempt,
+        })
+        // Keep unconfirmed writes through route changes until a later read verifies the effect.
+        if (entry) entry.setOptions({ ...entry.options, gcTime: Infinity })
         void refreshClassData(client, classId, 'none')
       }
     },
@@ -49,9 +60,17 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
       queryFn: ({ signal }) => verify(item.attempt.input, signal),
       retry: false,
     }),
-    onSuccess: ({ detail }, item) => {
+    onSuccess: async ({ detail, verified }, item) => {
       if (getSession() !== item.attempt.sentSession) return
-      if (detail) client.setQueryData(['class', detail.id], detail)
+      const detailId = detail?.id ?? classId
+      if (detailId && detail !== undefined) {
+        const queryKey = ['class', detailId]
+        await client.cancelQueries({ queryKey, exact: true })
+        if (getSession() !== item.attempt.sentSession) return
+        if (detail) client.setQueryData(queryKey, detail)
+        else client.removeQueries({ queryKey, exact: true })
+      }
+      if (!verified) return
       client.getMutationCache().remove(item.entry)
       write.reset()
       void refreshClassData(client)
@@ -63,13 +82,16 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
   return {
     pending,
     uncertain,
+    unresolvedInput: unresolved?.attempt.input,
     error: write.error,
     reset: write.reset,
     verifyPending: confirmResult.isPending,
     verifyError: confirmResult.error,
+    verifyNotice: confirmResult.data?.verified === false ? confirmResult.data.notice : undefined,
     submit(input: Input, onSuccess: () => void, onError?: (error: unknown) => void) {
       const sentSession = getSession()
       if (!sentSession || pending || uncertain) return
+      confirmResult.reset()
       write.mutate({ input, sentSession }, {
         onSuccess: () => { if (getSession() === sentSession) onSuccess() },
         onError: error => { if (getSession() === sentSession) onError?.(error) },
@@ -78,8 +100,8 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
     recover(onResolved: (notice: string) => void) {
       if (!unresolved || unresolved.pending || confirmResult.isPending) return
       confirmResult.mutate(unresolved, {
-        onSuccess: ({ notice }, item) => {
-          if (getSession() === item.attempt.sentSession) onResolved(notice)
+        onSuccess: ({ notice, verified }, item) => {
+          if (verified && getSession() === item.attempt.sentSession) onResolved(notice)
         },
       })
     },

@@ -206,6 +206,7 @@ it('kiểm tra lớp theo mã và học kỳ đã gửi khi thao tác tạo lớ
   vi.mocked(listClasses).mockImplementation(async filters => {
     if (filters.q !== 'NT119') return page
     if (++lookups === 1) throw new Error('Đọc lớp tạm thời thất bại.')
+    if (lookups === 2) return page
     return {
       ...page,
       items: [{ ...page.items[0], code: 'NT119', name: 'Lập trình Web', maxStudents: 60 }],
@@ -229,6 +230,9 @@ it('kiểm tra lớp theo mã và học kỳ đã gửi khi thao tác tạo lớ
   expect(listClasses).toHaveBeenCalledWith({
     q: 'NT119', semesterId: 'current-term', page: 0, status: '',
   }, expect.any(AbortSignal))
+  await actor.click(refresh)
+  expect(await dialog.findByText(/Chưa tìm thấy lớp NT119/)).toBeVisible()
+  expect(dialog.queryByRole('button', { name: 'Tạo lớp học' })).not.toBeInTheDocument()
   await actor.click(refresh)
   expect(await screen.findByText(/Tìm thấy lớp NT119 có cấu hình vừa gửi/)).toBeInTheDocument()
   expect(createClass).toHaveBeenCalledTimes(1)

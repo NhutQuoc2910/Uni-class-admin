@@ -20,10 +20,12 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
     send: input => addClassMember(course.id, input),
     verify: async ({ studentId }, signal) => {
       const detail = await getClassDetail(course.id, signal)
-      const notice = detail.members?.some(member => member.studentId === studentId)
+      if (detail.id !== course.id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
+      const verified = !!detail.members?.some(member => member.studentId === studentId)
+      const notice = verified
         ? 'Sinh viên đã có trong lớp.'
         : 'Chưa tìm thấy sinh viên đã chọn trong danh sách lớp vừa tải.'
-      return { detail, notice }
+      return { detail, verified, notice }
     },
   })
   const full = course.memberCount >= course.maxStudents || capacityConflict
@@ -62,6 +64,7 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
           </p>
         )}
         {verifyError && <p className="error-text mt-3" role="alert">{errorMessage(verifyError)}</p>}
+        {uncertain && !verifyError && add.verifyNotice && <p className="error-text mt-3" role="status">{add.verifyNotice}</p>}
         <div className="dialog-actions">
           <button type="button" className="button secondary" disabled={pending || uncertain || verifyPending} onClick={onDismiss}>Hủy</button>
           {uncertain ? (
