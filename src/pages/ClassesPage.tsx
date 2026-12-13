@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Download, Search } from 'lucide-react'
+import { Download, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
+import { ClassForm } from '../components/classes/ClassForm'
 import { CustomSelect } from '../components/common/CustomSelect'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
@@ -9,22 +11,28 @@ import { SemesterFilter } from '../components/common/SemesterFilter'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { useCsvExport } from '../hooks/useCsvExport'
+import { useSemesterFilter, useSemesterPage } from '../hooks/useSemesterFilter'
+import { semesterSearchParams } from '../lib/semesterFilter'
 import { listClasses, type ClassStatus } from '../services/classService'
 
 export function ClassesPage() {
   const [draft, setDraft] = useState('')
   const [q, setSearch] = useState('')
-  const [page, setPage] = useState(0)
-  const [semester, setSemester] = useState('')
+  const { semesterId, ready, pageScope, filterProps } = useSemesterFilter()
+  const [page, setPage] = useSemesterPage(pageScope)
   const [status, setStatus] = useState<ClassStatus | ''>('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [message, setMessage] = useState('')
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
   const classes = useQuery({
-    queryKey: ['classes', q, semester, status, page],
-    queryFn: ({ signal }) => listClasses({ q, semester, status, page }, signal),
+    queryKey: ['classes', q, semesterId, status, page],
+    queryFn: ({ signal }) => listClasses({ q, semesterId, status, page }, signal),
+    enabled: ready,
   })
 
   return (
     <div className="page-stack">
+      {message && <p className="success-notice" role="status">{message}</p>}
       {exportNotice && <p className="success-notice" role="status">{exportNotice}</p>}
       {exportError && <div className="bento-card error-notice" role="alert">{exportError}</div>}
       <section className="bento-card overflow-hidden" aria-label="Danh sách lớp học">
@@ -47,14 +55,7 @@ export function ClassesPage() {
           <button type="submit" className="button secondary">
             <Search size={16} aria-hidden="true" /> Tìm kiếm
           </button>
-          <SemesterFilter
-            semesters={classes.data?.availableSemesters ?? []}
-            value={semester}
-            onChange={value => {
-              setSemester(value)
-              setPage(0)
-            }}
-          />
+          <SemesterFilter {...filterProps} />
           <CustomSelect
             label="Trạng thái"
             value={status}
@@ -68,15 +69,15 @@ export function ClassesPage() {
               setPage(0)
             }}
           />
-          <div className="pt-5 ml-auto">
+          <div className="pt-5 ml-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
               className="button secondary"
-              disabled={exporting}
+              disabled={!ready || exporting}
               onClick={() =>
                 void runExport({
                   url: '/admin/exports/classes',
-                  params: { q, semester, status },
+                  params: { q, semesterId, status },
                   fallbackFileName: 'uniclass-classes.csv',
                 })
               }
@@ -84,14 +85,20 @@ export function ClassesPage() {
               <Download size={16} aria-hidden="true" />
               {exporting ? 'Đang xuất...' : 'Xuất CSV'}
             </button>
+            <button type="button" className="button primary" onClick={() => {
+              setMessage('')
+              setShowCreate(true)
+            }}>
+              <Plus size={16} aria-hidden="true" /> Tạo lớp học
+            </button>
           </div>
         </form>
 
-        <QueryState
+        {ready && <QueryState
           loading={classes.isPending}
           error={classes.error}
           retry={() => void classes.refetch()}
-          skeleton={<TableSkeleton rows={6} cols={5} />}
+          skeleton={<TableSkeleton rows={6} cols={6} />}
         >
           {classes.data?.items.length ? (
             <div className="table-scroll">
@@ -101,7 +108,8 @@ export function ClassesPage() {
                     <th scope="col">Lớp học</th>
                     <th scope="col">Học kỳ</th>
                     <th scope="col">Giảng viên</th>
-                    <th scope="col">Thành viên</th>
+                    <th scope="col">Sĩ số</th>
+                    <th scope="col">Đăng ký</th>
                     <th scope="col">Trạng thái</th>
                   </tr>
                 </thead>
@@ -109,14 +117,15 @@ export function ClassesPage() {
                   {classes.data.items.map(course => (
                     <tr key={course.id}>
                       <th scope="row">
-                        <Link to={`/classes/${course.id}`}>
+                        <Link to={{ pathname: `/classes/${course.id}`, search: semesterSearchParams('', semesterId).toString() }}>
                           <b className="font-mono-num">{course.code}</b>
                           <small>{course.name}</small>
                         </Link>
                       </th>
                       <td className="font-mono-num cell-nowrap">{course.semester}</td>
                       <td>{course.lecturerName}</td>
-                      <td className="font-mono-num cell-nowrap">{course.memberCount}</td>
+                      <td className="font-mono-num cell-nowrap">{course.memberCount}/{course.maxStudents ?? '—'}</td>
+                      <td className="cell-nowrap"><ClassEnrollmentBadge visibility={course.effectiveVisibility} /></td>
                       <td className="cell-nowrap"><StatusBadge status={course.status} /></td>
                     </tr>
                   ))}
@@ -127,8 +136,21 @@ export function ClassesPage() {
             <p className="notice">Chưa tìm thấy lớp học phù hợp.</p>
           )}
           {classes.data && <Pagination data={classes.data} onPage={setPage} />}
-        </QueryState>
+        </QueryState>}
       </section>
+      {showCreate && (
+        <ClassForm
+          onDismiss={() => setShowCreate(false)}
+          onSaved={() => {
+            setShowCreate(false)
+            setMessage('Đã tạo lớp học.')
+          }}
+          onResolved={notice => {
+            setShowCreate(false)
+            setMessage(notice)
+          }}
+        />
+      )}
     </div>
   )
 }

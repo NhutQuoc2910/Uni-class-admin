@@ -6,6 +6,7 @@ import { AcademicsPage } from './pages/AcademicsPage'
 import { AttendancePage } from './pages/AttendancePage'
 import { ClassDetailPage } from './pages/ClassDetailPage'
 import { ClassesPage } from './pages/ClassesPage'
+import { SemestersPage } from './pages/SemestersPage'
 import { UsersPage } from './pages/UsersPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
@@ -37,6 +38,7 @@ export function App() {
       <Route element={<AdminRoute />}>
         <Route index element={<DashboardPage />} />
         <Route path="users" element={<UsersPage />} />
+        <Route path="semesters" element={<SemestersPage />} />
         <Route path="classes" element={<ClassesPage />} />
         <Route path="classes/:id" element={<ClassDetailPage />} />
         <Route path="attendance" element={<AttendancePage />} />

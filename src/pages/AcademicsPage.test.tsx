@@ -20,6 +20,10 @@ import { App } from '../App'
 import { api } from '../services/api'
 import { setSession } from '../services/session'
 import { AcademicsPage } from './AcademicsPage'
+import { listSemesters } from '../services/semesterService'
+import { FIRST_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
+
+vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
 
 vi.mock('../services/academicsService', () => ({
   getAcademicsSummary: vi.fn(),
@@ -192,6 +196,23 @@ it('mở học liệu ngoài trang hiện tại theo ID mà chưa tải tệp', 
   expect(downloadAdapter).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['assignments&assignmentId=asg-1', 'Nộp file APK và báo cáo PDF.', getAssignmentDetail, 'asg-1'],
+  ['materials&materialId=mat-1', 'Slide Chương 1', getMaterialDetail, 'mat-1'],
+])('mở chi tiết học vụ theo ID dù danh mục học kỳ lỗi (%s)', async (tabAndDetail, content, getDetail, id) => {
+  vi.mocked(listSemesters).mockRejectedValue(new Error('Lỗi danh mục học kỳ'))
+
+  renderAcademics('/academics?semester=HK1&tab=' + tabAndDetail)
+
+  const drawer = within(await screen.findByRole('dialog'))
+  expect(await drawer.findByText(content)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeDisabled()
+  expect(getDetail).toHaveBeenCalledWith(id, expect.any(AbortSignal))
+  expect(getAcademicsSummary).not.toHaveBeenCalled()
+  expect(listAssignments).not.toHaveBeenCalled()
+  expect(listMaterials).not.toHaveBeenCalled()
+})
+
 function LocationDisplay() {
   const loc = useLocation()
   return <div data-testid="location-search">{loc.search}</div>
@@ -221,6 +242,7 @@ function renderAcademics(initialEntry = '/academics', withApp = false) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(listSemesters).mockResolvedValue([semesterFixture(FIRST_SEMESTER_ID, '2026-2027 HK1')])
   api.defaults.adapter = downloadAdapter
   downloadAdapter.mockImplementation(async config => ({
     config,
@@ -349,7 +371,7 @@ it('đọc tab và classId trực tiếp từ URL, lọc đồng bộ KPI + bả
   await actor.click(screen.getByRole('option', { name: '2026-2027 HK1' }))
   await waitFor(() => {
     expect(getAcademicsSummary).toHaveBeenCalledWith(
-      expect.objectContaining({ semester: '2026-2027 HK1' }),
+      expect.objectContaining({ semesterId: FIRST_SEMESTER_ID }),
       expect.any(AbortSignal),
     )
   })
@@ -457,4 +479,22 @@ it('hiện thông báo đăng nhập lại khi API tải tệp trả 401', async
   expect(await screen.findByRole('heading', { name: 'Đăng nhập quản trị viên' })).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
   expect(createObjectURL).not.toHaveBeenCalled()
+})
+
+it('giữ UUID học kỳ đã đổi tên cho thống kê, danh sách và CSV học liệu', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(listSemesters).mockResolvedValue([semesterFixture(FIRST_SEMESTER_ID, 'Kỳ đã đổi tên')])
+  renderAcademics(`/academics?tab=materials&classId=cls-1&semesterId=${FIRST_SEMESTER_ID}`)
+
+  expect(await screen.findByText('Slide Chương 1')).toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('Kỳ đã đổi tên')
+  const filters = { classId: 'cls-1', semesterId: FIRST_SEMESTER_ID }
+  expect(getAcademicsSummary).toHaveBeenCalledWith(filters, expect.any(AbortSignal))
+  expect(listMaterials).toHaveBeenCalledWith(expect.objectContaining(filters), expect.any(AbortSignal))
+
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/materials',
+    params: expect.objectContaining(filters),
+  }))
 })

@@ -2,6 +2,8 @@ import { request, type SemesterPage } from './api'
 import type { AttendanceRow } from './dashboardService'
 
 export type ClassStatus = 'ACTIVE' | 'ARCHIVED'
+export type EnrollmentVisibility = 'PUBLIC' | 'PRIVATE'
+export type VisibilityOverride = 'AUTO' | 'FORCE_PUBLIC' | 'FORCE_PRIVATE'
 
 export interface AdminClass {
   id: string
@@ -11,6 +13,15 @@ export interface AdminClass {
   lecturerName: string
   status: ClassStatus
   memberCount: number
+  semesterId: string | null
+  lecturerId: string
+  room: string | null
+  maxStudents: number
+  effectiveVisibility: EnrollmentVisibility
+  visibilityOverride: VisibilityOverride
+  enrollmentOpenAt: string | null
+  enrollmentCloseAt: string | null
+  inheritsSemesterWindow: boolean
 }
 
 export interface AdminClassSchedule {
@@ -36,7 +47,6 @@ export interface AdminClassMember {
 }
 
 export interface AdminClassDetail extends AdminClass {
-  room: string | null
   attendance: AttendanceRow
   inviteCode?: string | null
   createdAt?: string | null
@@ -47,9 +57,22 @@ export interface AdminClassDetail extends AdminClass {
   members?: AdminClassMember[]
 }
 
+export interface ClassInput {
+  code: string
+  name: string
+  semesterId: string
+  lecturerId: string
+  room: string | null
+  maxStudents: number
+  enrollmentOpenAt: string | null
+  enrollmentCloseAt: string | null
+  visibilityOverride: VisibilityOverride
+}
+
 interface ClassFilters {
   q: string
-  semester: string
+  semester?: string
+  semesterId?: string
   status: ClassStatus | ''
   page: number
 }
@@ -66,10 +89,53 @@ export function getClassDetail(id: string, signal?: AbortSignal) {
   return request<AdminClassDetail>({ url: `/admin/classes/${encodeURIComponent(id)}`, signal })
 }
 
-export function archiveClass(id: string) {
-  return request<AdminClass>({ method: 'PUT', url: `/admin/classes/${encodeURIComponent(id)}/archive` })
+function writeHeaders(requestId: string) {
+  return { 'Idempotency-Key': requestId }
 }
 
-export function restoreClass(id: string) {
-  return request<AdminClass>({ method: 'PUT', url: `/admin/classes/${encodeURIComponent(id)}/restore` })
+export function archiveClass(id: string, requestId: string) {
+  return request<AdminClass>({
+    method: 'PUT', url: `/admin/classes/${encodeURIComponent(id)}/archive`, headers: writeHeaders(requestId),
+  })
+}
+
+export function restoreClass(id: string, requestId: string) {
+  return request<AdminClass>({
+    method: 'PUT', url: `/admin/classes/${encodeURIComponent(id)}/restore`, headers: writeHeaders(requestId),
+  })
+}
+
+export function createClass(input: ClassInput, requestId: string) {
+  return request<AdminClass>({ method: 'POST', url: '/admin/classes', data: input, headers: writeHeaders(requestId) })
+}
+
+export function updateClass(id: string, input: ClassInput, requestId: string) {
+  return request<AdminClass>({
+    method: 'PUT', url: `/admin/classes/${encodeURIComponent(id)}`, data: input, headers: writeHeaders(requestId),
+  })
+}
+
+export function deleteClass(id: string, requestId: string) {
+  return request<void>({ method: 'DELETE', url: `/admin/classes/${encodeURIComponent(id)}`, headers: writeHeaders(requestId) })
+}
+
+export function addClassMember(id: string, input: { studentId: string; allowOverCapacity: boolean }, requestId: string) {
+  return request<void>({
+    method: 'POST', url: `/admin/classes/${encodeURIComponent(id)}/members`, data: input, headers: writeHeaders(requestId),
+  })
+}
+
+export function removeClassMember(id: string, studentId: string, requestId: string) {
+  return request<void>({
+    method: 'DELETE', url: `/admin/classes/${encodeURIComponent(id)}/members/${encodeURIComponent(studentId)}`,
+    headers: writeHeaders(requestId),
+  })
+}
+
+export async function cancelClassWrite(requestId: string) {
+  const result = await request<unknown>({
+    method: 'PUT', url: `/admin/class-write-requests/${encodeURIComponent(requestId)}/cancel`,
+  })
+  if (result !== 'CANCELLED' && result !== 'APPLIED') throw new Error('Máy chủ chưa xác nhận kết quả yêu cầu.')
+  return result
 }

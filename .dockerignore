@@ -1,4 +1,6 @@
 .git
+.superpowers
+docker
 node_modules
 dist
 .env*

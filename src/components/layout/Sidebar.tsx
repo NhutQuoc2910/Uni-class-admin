@@ -1,5 +1,6 @@
 import {
   BookOpenText,
+  CalendarRange,
   ChevronDown,
   GraduationCap,
   LayoutGrid,
@@ -22,6 +23,7 @@ export const SIDEBAR_STORAGE_KEY = 'uniclass_admin_sidebar'
 const links = [
   { href: '/', label: 'Tổng quan', Icon: LayoutGrid },
   { href: '/users', label: 'Tài khoản', Icon: UsersRound },
+  { href: '/semesters', label: 'Học kỳ', Icon: CalendarRange },
   { href: '/classes', label: 'Lớp học', Icon: School },
 ] as const
 
@@ -192,6 +194,12 @@ export function Sidebar({
                 <ul id={groupId} className="sidebar-subnav" hidden={!isExpanded}>
                   {[first, second].map(page => {
                     const next = isCurrentGroup ? new URLSearchParams(params) : new URLSearchParams()
+                    if (params.has('semesterId')) {
+                      next.set('semesterId', params.get('semesterId') ?? '')
+                      next.delete('semester')
+                    } else if (params.has('semester')) {
+                      next.set('semester', params.get('semester') ?? '')
+                    }
                     for (const detail of ['assignmentId', 'materialId', 'sessionId']) next.delete(detail)
                     if (page.id === second.id) next.set('tab', page.id)
                     else next.delete('tab')

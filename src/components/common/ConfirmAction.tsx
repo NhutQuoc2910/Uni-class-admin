@@ -1,15 +1,17 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
-export function ConfirmAction({ title, children, confirmLabel, error, pending, uncertain, onConfirm, onDismiss, onRefresh }: {
+export function ConfirmAction({ title, children, confirmLabel, error, recoveryMessage, pending, uncertain, onConfirm, onDismiss, onRefresh, onCancelRequest }: {
   title: string
   children: ReactNode
   confirmLabel: string
   error?: string
+  recoveryMessage?: string
   pending?: boolean
   uncertain?: boolean
   onConfirm: () => void
   onDismiss: () => void
   onRefresh?: () => void
+  onCancelRequest?: () => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -36,10 +38,19 @@ export function ConfirmAction({ title, children, confirmLabel, error, pending, u
       {error && <p className="error-text" role="alert">
         {uncertain ? 'Chưa xác nhận được kết quả. Hãy tải lại trạng thái trước khi thực hiện tiếp.' : error}
       </p>}
+      {recoveryMessage && <p className="error-text" role="status">{recoveryMessage}</p>}
       <div className="dialog-actions">
         <button type="button" className="button secondary" disabled={pending} onClick={onDismiss}>Hủy</button>
         {uncertain ? (
-          <button type="button" className="button primary" disabled={pending} onClick={onRefresh}>Tải lại trạng thái</button>
+          <>
+            <button type="button" className={onCancelRequest ? 'button secondary' : 'button primary'}
+              disabled={pending} onClick={onRefresh}>Tải lại trạng thái</button>
+            {onCancelRequest && (
+              <button type="button" className="button primary" disabled={pending} onClick={onCancelRequest}>
+                Hủy yêu cầu chưa xác nhận
+              </button>
+            )}
+          </>
         ) : (
           <button type="button" className="button primary" disabled={pending} onClick={onConfirm}>
             {pending ? 'Đang xử lý…' : confirmLabel}

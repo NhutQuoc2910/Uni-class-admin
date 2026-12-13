@@ -3,30 +3,41 @@ import { CustomSelect } from './CustomSelect'
 export function SemesterFilter({
   semesters,
   value,
+  loading,
+  catalogUnavailable,
+  onRetryCatalog,
   onChange,
-  inline = false,
-  menuAlign = 'left',
 }: {
-  semesters: string[]
-  value: string
+  semesters: { id: string; name: string }[]
+  value: string | undefined
+  loading: boolean
+  catalogUnavailable: boolean
+  onRetryCatalog: () => void
   onChange: (value: string) => void
-  inline?: boolean
-  menuAlign?: 'left' | 'right'
 }) {
   const options = [
     { value: '', label: 'Tất cả học kỳ' },
-    ...(value && !semesters.includes(value) ? [{ value, label: value }] : []),
-    ...semesters.map(semester => ({ value: semester, label: semester })),
+    ...semesters.map(({ id, name }) => ({ value: id, label: name })),
   ]
 
   return (
-    <CustomSelect
-      label="Học kỳ"
-      value={value}
-      options={options}
-      onChange={onChange}
-      inline={inline}
-      menuAlign={menuAlign}
-    />
+    <>
+      <CustomSelect
+        label="Học kỳ"
+        value={value}
+        placeholder={loading ? 'Đang tải học kỳ…' : 'Chọn lại học kỳ'}
+        options={options}
+        onChange={onChange}
+        disabled={loading}
+      />
+      {catalogUnavailable ? (
+        <div className="module-class-filter flex items-center gap-2">
+          <span role="alert">Không tải được danh mục học kỳ.</span>
+          <button type="button" className="button secondary small" onClick={onRetryCatalog}>Thử lại</button>
+        </div>
+      ) : !loading && value === undefined && (
+        <p className="module-class-filter" role="alert">Vui lòng chọn lại học kỳ.</p>
+      )}
+    </>
   )
 }

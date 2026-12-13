@@ -5,7 +5,6 @@ import type { SemesterPage } from '../../services/api'
 import type { AttendanceRow, DailyAttendancePoint } from '../../services/dashboardService'
 import { Pagination } from '../common/Pagination'
 import { QueryState } from '../common/QueryState'
-import { SemesterFilter } from '../common/SemesterFilter'
 import { TableSkeleton } from '../common/Skeleton'
 
 const AttendanceChart = lazy(() => import('./AttendanceChart'))
@@ -18,8 +17,6 @@ function formatShortDate(isoDate: string): string {
 
 export function AttendanceAnalyticsCard({
   trend,
-  semester,
-  onSemesterChange,
   attendanceData,
   attendanceLoading,
   attendanceError,
@@ -27,8 +24,6 @@ export function AttendanceAnalyticsCard({
   onPageChange,
 }: {
   trend: DailyAttendancePoint[]
-  semester: string
-  onSemesterChange: (value: string) => void
   attendanceData?: SemesterPage<AttendanceRow>
   attendanceLoading: boolean
   attendanceError: unknown
@@ -100,11 +95,6 @@ export function AttendanceAnalyticsCard({
             })}
           </div>
 
-          <SemesterFilter
-            semesters={attendanceData?.availableSemesters ?? []}
-            value={semester}
-            onChange={onSemesterChange}
-          />
         </div>
       </div>
 

@@ -88,13 +88,13 @@ export interface AdminMaterialItem {
 }
 
 export function getAcademicsSummary(
-  filters: { semester?: string; classId?: string } = {},
+  filters: { semesterId?: string; classId?: string } = {},
   signal?: AbortSignal,
 ) {
   return request<AdminAcademicsSummary>({
     url: '/admin/academics/summary',
     params: {
-      semester: filters.semester || undefined,
+      semesterId: filters.semesterId || undefined,
       classId: filters.classId || undefined,
     },
     signal,
@@ -104,7 +104,7 @@ export function getAcademicsSummary(
 export function listAssignments(
   filters: {
     q?: string
-    semester?: string
+    semesterId?: string
     classId?: string
     status?: AssignmentStatus | ''
     hasUngraded?: boolean
@@ -117,7 +117,7 @@ export function listAssignments(
     url: '/admin/academics/assignments',
     params: {
       q: filters.q || undefined,
-      semester: filters.semester || undefined,
+      semesterId: filters.semesterId || undefined,
       classId: filters.classId || undefined,
       status: filters.status || undefined,
       hasUngraded: filters.hasUngraded === undefined ? undefined : filters.hasUngraded,
@@ -142,7 +142,7 @@ export function getMaterialDetail(id: string, signal?: AbortSignal) {
 export function listMaterials(
   filters: {
     q?: string
-    semester?: string
+    semesterId?: string
     classId?: string
     category?: MaterialCategory | ''
     page?: number
@@ -154,7 +154,7 @@ export function listMaterials(
     url: '/admin/academics/materials',
     params: {
       q: filters.q || undefined,
-      semester: filters.semester || undefined,
+      semesterId: filters.semesterId || undefined,
       classId: filters.classId || undefined,
       category: filters.category || undefined,
       page: filters.page ?? 0,

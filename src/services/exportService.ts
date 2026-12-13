@@ -54,6 +54,8 @@ export async function downloadAdminCsv({ url, params, fallbackFileName }: Export
     Object.entries(params ?? {}).filter(([, value]) => value !== undefined && value !== null && value !== ''),
   )
 
+  if (cleanParams.semesterId) delete cleanParams.semester
+
   try {
     const response = await api.get<Blob>(url, {
       params: cleanParams,

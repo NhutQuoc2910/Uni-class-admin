@@ -53,6 +53,18 @@ vi.mock('../services/exportService', () => ({
 
 vi.mock('../services/searchService', { spy: true })
 
+const classEnrollment = {
+  semesterId: 'hk1',
+  lecturerId: 'lecturer',
+  room: null,
+  maxStudents: 60,
+  effectiveVisibility: 'PRIVATE',
+  visibilityOverride: 'AUTO',
+  enrollmentOpenAt: null,
+  enrollmentCloseAt: null,
+  inheritsSemesterWindow: true,
+} as const
+
 afterEach(() => setSession(null))
 
 it('bỏ gợi ý đến trễ sau đăng xuất', async () => {
@@ -74,6 +86,7 @@ it('bỏ gợi ý đến trễ sau đăng xuất', async () => {
 it('xóa dữ liệu quản trị khi hết phiên dù yêu cầu lưu trữ trả kết quả sau đó', async () => {
   const actor = userEvent.setup()
   const course = {
+    ...classEnrollment,
     id: 'a',
     code: 'NT118',
     name: 'Phát triển ứng dụng',
@@ -199,6 +212,7 @@ it('không ghi ngược dữ liệu tài khoản vào cache khi khóa tài kho�
 it('không ghi đè cache hoặc hiển thị thông báo của phiên cũ nếu admin đăng xuất rồi đăng nhập lại khi archiveClass còn đang chạy', async () => {
   const actor = userEvent.setup()
   const course: AdminClass = {
+    ...classEnrollment,
     id: 'a',
     code: 'NT118',
     name: 'Phát triển ứng dụng',

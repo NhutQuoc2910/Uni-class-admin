@@ -16,6 +16,10 @@ import { getAttendanceByClass, getOverview } from '../services/dashboardService'
 import { setSession } from '../services/session'
 import { listUsers } from '../services/userService'
 import { LoginPage } from './LoginPage'
+import { listSemesters } from '../services/semesterService'
+import { FIRST_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
+
+vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
 
 vi.mock('../services/authService', () => ({
   loginAdmin: vi.fn(),
@@ -59,6 +63,7 @@ const adminSession = {
 describe('LoginPage redirect preservation', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(listSemesters).mockResolvedValue([semesterFixture(FIRST_SEMESTER_ID, '2026-2027 HK1')])
     setSession(null)
     vi.mocked(loginAdmin).mockResolvedValue(adminSession)
     vi.mocked(getAcademicsSummary).mockResolvedValue({
@@ -125,6 +130,8 @@ describe('LoginPage redirect preservation', () => {
     vi.mocked(getClassDetail).mockResolvedValue({
       id: 'cls-1', code: 'NT118', name: 'Mobile', semester: 'HK1', lecturerName: 'GV',
       status: 'ACTIVE', memberCount: 0, room: null,
+      semesterId: 'hk1', lecturerId: 'gv', maxStudents: 60, effectiveVisibility: 'PRIVATE',
+      visibilityOverride: 'AUTO', enrollmentOpenAt: null, enrollmentCloseAt: null, inheritsSemesterWindow: true,
       attendance: { classId: 'cls-1', classCode: 'NT118', className: 'Mobile', closedSessionCount: 0, presentCount: 0, expectedCount: 0, attendanceRate: null },
     })
   })
@@ -133,7 +140,7 @@ describe('LoginPage redirect preservation', () => {
     setSession(null)
   })
 
-  it('giữ nguyên đường dẫn /academics cùng tab, classId và semester sau khi đăng nhập', async () => {
+  it('giữ nguyên đường dẫn /academics cùng tab, classId và UUID học kỳ sau khi đăng nhập', async () => {
     const actor = userEvent.setup()
     const targetUrl = '/academics?tab=materials&classId=11111111-1111-1111-1111-111111111111&semester=2026-2027%20HK1'
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -158,16 +165,18 @@ describe('LoginPage redirect preservation', () => {
     await actor.click(screen.getByRole('button', { name: 'Đăng nhập' }))
 
     expect(await screen.findByText('Slide Đợt 3')).toBeInTheDocument()
-    expect(screen.getByTestId('current-url')).toHaveTextContent(targetUrl)
+    await waitFor(() => expect(screen.getByTestId('current-url')).toHaveTextContent(
+      targetUrl.replace('semester=2026-2027%20HK1', `semesterId=${FIRST_SEMESTER_ID}`),
+    ))
     await waitFor(() => {
       expect(getAcademicsSummary).toHaveBeenCalledWith(
-        { classId: '11111111-1111-1111-1111-111111111111', semester: '2026-2027 HK1' },
+        { classId: '11111111-1111-1111-1111-111111111111', semesterId: FIRST_SEMESTER_ID },
         expect.any(AbortSignal),
       )
       expect(listMaterials).toHaveBeenCalledWith(
         expect.objectContaining({
           classId: '11111111-1111-1111-1111-111111111111',
-          semester: '2026-2027 HK1',
+          semesterId: FIRST_SEMESTER_ID,
         }),
         expect.any(AbortSignal),
       )
@@ -195,6 +204,23 @@ describe('LoginPage redirect preservation', () => {
 
     expect(await screen.findByText('NT118')).toBeInTheDocument()
     expect(screen.getByTestId('current-url')).toHaveTextContent('/classes/cls-1')
+  })
+
+  it('giữ UUID học kỳ của trang Tổng quan khi đăng nhập lại', async () => {
+    const actor = userEvent.setup()
+    const target = `/?semesterId=${FIRST_SEMESTER_ID}`
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <ThemeProvider><QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[target]}><App /><UrlProbe /></MemoryRouter>
+      </QueryClientProvider></ThemeProvider>,
+    )
+    await actor.type(screen.getByLabelText('Email'), 'admin@uniclass.app')
+    await actor.type(screen.getByLabelText('Mật khẩu'), 'Admin@123')
+    await actor.click(screen.getByRole('button', { name: 'Đăng nhập' }))
+
+    await waitFor(() => expect(screen.getByTestId('current-url').textContent).toBe(target))
+    await waitFor(() => expect(getOverview).toHaveBeenCalledWith(FIRST_SEMESTER_ID, expect.any(AbortSignal)))
   })
 
   it.each([

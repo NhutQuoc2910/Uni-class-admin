@@ -29,6 +29,7 @@ import {
 } from '../services/academicsService'
 import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
+import { useSemesterFilter, useSemesterPage } from '../hooks/useSemesterFilter'
 
 const number = new Intl.NumberFormat('vi-VN')
 
@@ -164,18 +165,18 @@ export function AcademicsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = readAdminView(searchParams, 'assignments', 'materials')
   const classIdFilter = searchParams.get('classId') ?? ''
-  const semester = searchParams.get('semester') ?? ''
+  const { semesterId, ready, pageScope, filterProps } = useSemesterFilter()
 
   const [assignDraft, setAssignDraft] = useState('')
   const [assignQuery, setAssignQuery] = useState('')
   const [assignStatus, setAssignStatus] = useState<AssignmentStatus | ''>('')
   const [hasUngraded, setHasUngraded] = useState(false)
-  const [assignPage, setAssignPage] = useState(0)
+  const [assignPage, setAssignPage] = useSemesterPage(pageScope)
 
   const [materialDraft, setMaterialDraft] = useState('')
   const [materialQuery, setMaterialQuery] = useState('')
   const [materialCategory, setMaterialCategory] = useState<MaterialCategory | ''>('')
-  const [materialPage, setMaterialPage] = useState(0)
+  const [materialPage, setMaterialPage] = useSemesterPage(pageScope)
 
   const [drawerAssignmentId, setDrawerAssignmentId] = useDetailParam('assignmentId', activeTab === 'assignments')
   const [materialId, setMaterialId] = useDetailParam('materialId', activeTab === 'materials')
@@ -186,20 +187,21 @@ export function AcademicsPage() {
   })
   const { exportingKey, exportError, exportNotice, clearExportFeedback, runExport } = useCsvExport<'assignments' | 'materials'>()
 
-  useEffect(() => clearExportFeedback(), [activeTab, clearExportFeedback])
+  useEffect(() => clearExportFeedback(), [activeTab, semesterId, clearExportFeedback])
 
   const summary = useQuery({
-    queryKey: ['academics-summary', semester, classIdFilter],
-    queryFn: ({ signal }) => getAcademicsSummary({ semester, classId: classIdFilter || undefined }, signal),
+    queryKey: ['academics-summary', semesterId, classIdFilter],
+    queryFn: ({ signal }) => getAcademicsSummary({ semesterId, classId: classIdFilter || undefined }, signal),
+    enabled: ready,
   })
 
   const assignments = useQuery({
-    queryKey: ['academics-assignments', assignQuery, semester, classIdFilter, assignStatus, hasUngraded, assignPage],
+    queryKey: ['academics-assignments', assignQuery, semesterId, classIdFilter, assignStatus, hasUngraded, assignPage],
     queryFn: ({ signal }) =>
       listAssignments(
         {
           q: assignQuery,
-          semester,
+          semesterId,
           classId: classIdFilter || undefined,
           status: assignStatus,
           hasUngraded: hasUngraded ? true : undefined,
@@ -207,7 +209,7 @@ export function AcademicsPage() {
         },
         signal,
       ),
-    enabled: activeTab === 'assignments',
+    enabled: ready && activeTab === 'assignments',
   })
 
   const assignmentDetail = useQuery({
@@ -217,40 +219,25 @@ export function AcademicsPage() {
   })
 
   const materials = useQuery({
-    queryKey: ['academics-materials', materialQuery, semester, classIdFilter, materialCategory, materialPage],
+    queryKey: ['academics-materials', materialQuery, semesterId, classIdFilter, materialCategory, materialPage],
     queryFn: ({ signal }) =>
       listMaterials(
         {
           q: materialQuery,
-          semester,
+          semesterId,
           classId: classIdFilter || undefined,
           category: materialCategory,
           page: materialPage,
         },
         signal,
       ),
-    enabled: activeTab === 'materials',
+    enabled: ready && activeTab === 'materials',
   })
-
-  const availableSemesters =
-    (activeTab === 'assignments' ? assignments.data : materials.data)?.availableSemesters ?? []
 
   function updateSearchParam(mutator: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams)
     mutator(next)
     setSearchParams(next, { replace: true })
-  }
-
-  function handleSemesterChange(nextSemester: string) {
-    setAssignPage(0)
-    setMaterialPage(0)
-    updateSearchParam(next => {
-      if (nextSemester) {
-        next.set('semester', nextSemester)
-      } else {
-        next.delete('semester')
-      }
-    })
   }
 
   function clearClassFilter() {
@@ -268,7 +255,7 @@ export function AcademicsPage() {
           url: '/admin/exports/assignments',
           params: {
             q: assignQuery,
-            semester,
+            semesterId,
             classId: classIdFilter || undefined,
             status: assignStatus || undefined,
             hasUngraded: hasUngraded ? true : undefined,
@@ -283,7 +270,7 @@ export function AcademicsPage() {
         url: '/admin/exports/materials',
         params: {
           q: materialQuery,
-          semester,
+          semesterId,
           classId: classIdFilter || undefined,
           category: materialCategory || undefined,
         },
@@ -293,9 +280,7 @@ export function AcademicsPage() {
     )
   }
 
-  const commonFilters = (
-    <SemesterFilter semesters={availableSemesters} value={semester} onChange={handleSemesterChange} />
-  )
+  const commonFilters = <SemesterFilter {...filterProps} />
   const summaryData = summary.data
   const listSummary = (
     <ListSummary
@@ -382,7 +367,7 @@ export function AcademicsPage() {
             <button
               type="button"
               className="button secondary module-export"
-              disabled={exportingKey !== null}
+              disabled={!ready || exportingKey !== null}
               onClick={() => void handleExport('assignments')}
             >
               <Download size={16} aria-hidden="true" />
@@ -390,9 +375,9 @@ export function AcademicsPage() {
             </button>
             {classIdFilter && <ActiveClassFilter onClear={clearClassFilter} />}
           </form>
-          {listSummary}
+          {ready && listSummary}
 
-          <QueryState
+          {ready && <QueryState
             loading={assignments.isPending}
             error={assignments.error}
             retry={() => void assignments.refetch()}
@@ -468,7 +453,7 @@ export function AcademicsPage() {
             ) : (
               <p className="notice">Không có bài tập nào khớp bộ lọc hiện tại.</p>
             )}
-          </QueryState>
+          </QueryState>}
         </section>
       )}
 
@@ -511,7 +496,7 @@ export function AcademicsPage() {
             <button
               type="button"
               className="button secondary module-export"
-              disabled={exportingKey !== null}
+              disabled={!ready || exportingKey !== null}
               onClick={() => void handleExport('materials')}
             >
               <Download size={16} aria-hidden="true" />
@@ -519,9 +504,9 @@ export function AcademicsPage() {
             </button>
             {classIdFilter && <ActiveClassFilter onClear={clearClassFilter} />}
           </form>
-          {listSummary}
+          {ready && listSummary}
 
-          <QueryState
+          {ready && <QueryState
             loading={materials.isPending}
             error={materials.error}
             retry={() => void materials.refetch()}
@@ -621,7 +606,7 @@ export function AcademicsPage() {
             ) : (
               <p className="notice">Không có học liệu hay thông báo nào khớp bộ lọc hiện tại.</p>
             )}
-          </QueryState>
+          </QueryState>}
         </section>
       )}
 
