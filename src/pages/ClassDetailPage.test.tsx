@@ -631,7 +631,7 @@ it('giữ bộ lọc của danh sách và dùng kỳ hiện tại của lớp kh
   vi.mocked(getClassDetail).mockResolvedValue({ ...info, semesterId: SECOND_SEMESTER_ID })
   renderDetail(`/classes/one?semesterId=${FIRST_SEMESTER_ID}`)
 
-  expect(await screen.findByRole('link', { name: /điểm danh QR của lớp/i })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: /điểm danh của lớp/i })).toHaveAttribute(
     'href', `/attendance?classId=one&semesterId=${SECOND_SEMESTER_ID}`,
   )
   expect(screen.getByRole('link', { name: /danh sách lớp học/i })).toHaveAttribute(

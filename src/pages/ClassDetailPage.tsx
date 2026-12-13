@@ -229,7 +229,7 @@ function ClassDetail({ id }: { id: string }) {
 
               <div className="flex flex-wrap items-center gap-2">
                 <Link className="button secondary" to={{ pathname: '/attendance', search: semesterSearchParams(`classId=${course.id}`, reportSemesterId).toString() }}>
-                  Điểm danh QR của lớp
+                  Điểm danh của lớp
                 </Link>
                 {course.status === 'ACTIVE' ? (
                   <>
@@ -442,7 +442,7 @@ function ClassDetail({ id }: { id: string }) {
                     <article className="bento-card p-4 flex items-center gap-3">
                       <span className="bento-icon-box"><UsersRound size={18} aria-hidden="true" /></span>
                       <div>
-                        <div className="text-xs text-[var(--text-secondary)]">Phiên QR đang mở</div>
+                        <div className="text-xs text-[var(--text-secondary)]">Phiên điểm danh đang mở</div>
                         <div className="font-mono-num text-xl font-extrabold">{number.format(course.openSessionCount ?? 0)}</div>
                       </div>
                     </article>

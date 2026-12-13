@@ -28,7 +28,7 @@ export function RecentSessionsCard({ sessions, semesterId }: { sessions: RecentS
               <QrCode size={18} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 className="truncate">Phiên QR gần đây</h2>
+              <h2 className="truncate">Phiên điểm danh gần đây</h2>
               <p className="text-xs text-[var(--text-secondary)]">5 phiên điểm danh mới nhất toàn hệ thống</p>
             </div>
           </div>
@@ -36,7 +36,7 @@ export function RecentSessionsCard({ sessions, semesterId }: { sessions: RecentS
 
         {sessions.length === 0 ? (
           <p className="text-sm text-[var(--text-secondary)] py-6 text-center">
-            Chưa có phiên điểm danh QR nào được tạo.
+            Chưa có phiên điểm danh nào được tạo.
           </p>
         ) : (
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-2.5 min-w-0">
@@ -73,7 +73,7 @@ export function RecentSessionsCard({ sessions, semesterId }: { sessions: RecentS
       </div>
 
       <Link to={{ pathname: '/attendance', search: semesterSearchParams('', semesterId).toString() }} className="button secondary small w-full justify-center">
-        Xem tất cả phiên QR
+        Xem tất cả phiên điểm danh
       </Link>
     </article>
   )
