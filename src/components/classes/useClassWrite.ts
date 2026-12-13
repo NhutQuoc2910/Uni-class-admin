@@ -58,6 +58,7 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
     mutationFn: (item: NonNullable<typeof unresolved>) => client.fetchQuery({
       queryKey: [...mutationKey, 'verify', item.entry.mutationId],
       queryFn: ({ signal }) => verify(item.attempt.input, signal),
+      staleTime: 0,
       retry: false,
     }),
     onSuccess: async ({ detail, verified }, item) => {

@@ -196,6 +196,23 @@ it('mở học liệu ngoài trang hiện tại theo ID mà chưa tải tệp', 
   expect(downloadAdapter).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['assignments&assignmentId=asg-1', 'Nộp file APK và báo cáo PDF.', getAssignmentDetail, 'asg-1'],
+  ['materials&materialId=mat-1', 'Slide Chương 1', getMaterialDetail, 'mat-1'],
+])('mở chi tiết học vụ theo ID dù danh mục học kỳ lỗi (%s)', async (tabAndDetail, content, getDetail, id) => {
+  vi.mocked(listSemesters).mockRejectedValue(new Error('Lỗi danh mục học kỳ'))
+
+  renderAcademics('/academics?semester=HK1&tab=' + tabAndDetail)
+
+  const drawer = within(await screen.findByRole('dialog'))
+  expect(await drawer.findByText(content)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeDisabled()
+  expect(getDetail).toHaveBeenCalledWith(id, expect.any(AbortSignal))
+  expect(getAcademicsSummary).not.toHaveBeenCalled()
+  expect(listAssignments).not.toHaveBeenCalled()
+  expect(listMaterials).not.toHaveBeenCalled()
+})
+
 function LocationDisplay() {
   const loc = useLocation()
   return <div data-testid="location-search">{loc.search}</div>

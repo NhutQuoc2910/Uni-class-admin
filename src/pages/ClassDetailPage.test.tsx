@@ -189,7 +189,7 @@ it('giữ khóa khôi phục đến khi đọc thấy lớp đã hoạt động'
   timeoutFailure.response = { status: 504, data: {} } as typeof timeoutFailure.response
   vi.mocked(restoreClass).mockRejectedValueOnce(timeoutFailure)
 
-  renderDetail()
+  renderDetail('/classes/one', new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } }))
 
   await actor.click(await screen.findByRole('button', { name: 'Khôi phục lớp' }))
   const dialog = screen.getByRole('dialog')

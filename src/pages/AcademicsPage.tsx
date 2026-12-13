@@ -178,8 +178,8 @@ export function AcademicsPage() {
   const [materialCategory, setMaterialCategory] = useState<MaterialCategory | ''>('')
   const [materialPage, setMaterialPage] = useSemesterPage(pageScope)
 
-  const [drawerAssignmentId, setDrawerAssignmentId] = useDetailParam('assignmentId', ready && activeTab === 'assignments')
-  const [materialId, setMaterialId] = useDetailParam('materialId', ready && activeTab === 'materials')
+  const [drawerAssignmentId, setDrawerAssignmentId] = useDetailParam('assignmentId', activeTab === 'assignments')
+  const [materialId, setMaterialId] = useDetailParam('materialId', activeTab === 'materials')
   const materialDetail = useQuery({
     queryKey: ['academics-material', materialId],
     queryFn: ({ signal }) => getMaterialDetail(materialId!, signal),

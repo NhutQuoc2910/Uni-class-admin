@@ -204,6 +204,21 @@ afterEach(() => {
   setSession(null)
 })
 
+it('mở chi tiết phiên theo ID nhưng khóa đóng phiên và danh sách khi lỗi tải học kỳ', async () => {
+  vi.mocked(listSemesters).mockRejectedValue(new Error('Lỗi danh mục học kỳ'))
+
+  renderAttendance('/attendance?semester=HK1&sessionId=sess-open')
+
+  const drawer = within(await screen.findByRole('dialog'))
+  expect(await drawer.findByText('Nguyễn An')).toBeVisible()
+  expect(drawer.getByRole('button', { name: 'Đóng phiên điểm danh' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeDisabled()
+  expect(getAttendanceSessionDetail).toHaveBeenCalledWith('sess-open', expect.any(AbortSignal))
+  expect(listAttendanceSessions).not.toHaveBeenCalled()
+  expect(getAttendanceSummary).not.toHaveBeenCalled()
+  expect(closeAttendanceSession).not.toHaveBeenCalled()
+})
+
 it('hiển thị bộ lọc và bảng LIVE trong lúc thống kê đang tải', async () => {
   let resolveSummary!: (val: AdminAttendanceSummary) => void
   vi.mocked(getAttendanceSummary).mockReturnValueOnce(new Promise(res => { resolveSummary = res }))

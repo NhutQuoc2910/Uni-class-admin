@@ -71,7 +71,7 @@ export function AttendancePage() {
   const [studentQuery, setStudentQuery] = useState('')
   const [studentAlertPage, setStudentAlertPage] = useSemesterPage(pageScope)
 
-  const [drawerSessionId, setDrawerSessionId] = useDetailParam('sessionId', ready && activeTab === 'sessions')
+  const [drawerSessionId, setDrawerSessionId] = useDetailParam('sessionId', activeTab === 'sessions')
   const [confirmTarget, setConfirmTarget] = useState<AdminAttendanceSessionItem | null>(null)
   const [statusMessage, setStatusMessage] = useState('')
   const [manualRefreshing, setManualRefreshing] = useState(false)
@@ -176,7 +176,8 @@ export function AttendancePage() {
   const uncertain = closeMutation.isError && isUncertainWrite(closeMutation.error) &&
     !!write?.sentSession && write.sentSession === currentSession
 
-  const actionLocked = uncertain || closeMutation.isPending || manualRefreshing
+  const actionLocked = !ready || uncertain || closeMutation.isPending || manualRefreshing
+  const visibleConfirmTarget = ready || uncertain || closeMutation.isPending ? confirmTarget : null
 
   async function refreshStatus() {
     if (!uncertain || !write || getSession() !== write.sentSession || manualRefreshing) return
@@ -655,14 +656,14 @@ export function AttendancePage() {
           onClose={() => setDrawerSessionId(null)}
           onRequestCloseSession={openConfirm}
           actionDisabled={actionLocked}
-          disableDismiss={confirmTarget !== null || closeMutation.isPending}
+          disableDismiss={visibleConfirmTarget !== null || closeMutation.isPending}
           uncertain={uncertain}
           refreshing={manualRefreshing}
           onRefreshStatus={() => void refreshStatus()}
         />
       )}
 
-      {confirmTarget && (
+      {visibleConfirmTarget && (
         <ConfirmAction
           title="Đóng phiên điểm danh"
           confirmLabel="Xác nhận đóng phiên"
@@ -672,7 +673,7 @@ export function AttendancePage() {
           onDismiss={() => setConfirmTarget(null)}
           onConfirm={() =>
             closeMutation.mutate({
-              session: confirmTarget,
+              session: visibleConfirmTarget,
               sentSession: getSession(),
             })
           }
@@ -680,7 +681,7 @@ export function AttendancePage() {
         >
           Đóng cưỡng bức phiên điểm danh đang mở của lớp{' '}
           <strong>
-            {confirmTarget.classCode} — {confirmTarget.className}
+            {visibleConfirmTarget.classCode} — {visibleConfirmTarget.className}
           </strong>
           ? Sinh viên sẽ không thể quét mã QR sau khi phiên đóng.
         </ConfirmAction>
