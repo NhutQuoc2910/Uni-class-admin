@@ -1074,6 +1074,16 @@ tbody a:hover b { text-decoration: underline; }
 .dialog-description { margin: 10px 0; font-size: 0.9rem; color: var(--text-secondary); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
+.form-dialog {
+  width: min(640px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.form-dialog form { margin-top: 14px; }
+.form-dialog .field input { width: 100%; min-width: 0; }
+.form-dialog .dialog-actions { flex-wrap: wrap; }
+
 .drawer-backdrop {
   position: fixed;
   inset: 0;
