@@ -125,6 +125,8 @@ describe('LoginPage redirect preservation', () => {
     vi.mocked(getClassDetail).mockResolvedValue({
       id: 'cls-1', code: 'NT118', name: 'Mobile', semester: 'HK1', lecturerName: 'GV',
       status: 'ACTIVE', memberCount: 0, room: null,
+      semesterId: 'hk1', lecturerId: 'gv', maxStudents: 60, effectiveVisibility: 'PRIVATE',
+      visibilityOverride: 'AUTO', enrollmentOpenAt: null, enrollmentCloseAt: null, inheritsSemesterWindow: true,
       attendance: { classId: 'cls-1', classCode: 'NT118', className: 'Mobile', closedSessionCount: 0, presentCount: 0, expectedCount: 0, attendanceRate: null },
     })
   })

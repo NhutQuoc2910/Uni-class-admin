@@ -1,0 +1,80 @@
+import { useState } from 'react'
+import { errorMessage, responseCode } from '../../services/api'
+import { addClassMember, getClassDetail, type AdminClassDetail } from '../../services/classService'
+import { FormDialog } from '../common/FormDialog'
+import { ClassAccountPicker, type AccountChoice } from './ClassAccountPicker'
+import { useClassWrite } from './useClassWrite'
+
+export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
+  course: AdminClassDetail
+  onAdded: () => void
+  onDismiss: () => void
+  onResolved: (notice: string) => void
+}) {
+  const [student, setStudent] = useState<AccountChoice | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
+  const [capacityConflict, setCapacityConflict] = useState(false)
+  const add = useClassWrite<{ studentId: string; allowOverCapacity: boolean }>({
+    mutationKey: ['class-add-member', course.id],
+    classId: course.id,
+    send: input => addClassMember(course.id, input),
+    verify: async ({ studentId }, signal) => {
+      const detail = await getClassDetail(course.id, signal)
+      const notice = detail.members?.some(member => member.studentId === studentId)
+        ? 'Sinh viên đã có trong lớp.'
+        : 'Chưa tìm thấy sinh viên đã chọn trong danh sách lớp vừa tải.'
+      return { detail, notice }
+    },
+  })
+  const full = course.memberCount >= course.maxStudents || capacityConflict
+  const { pending, uncertain, verifyPending, verifyError } = add
+
+  return (
+    <FormDialog title="Thêm sinh viên" pending={pending || uncertain || verifyPending} onDismiss={onDismiss}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (!student || pending || uncertain || verifyPending || (full && !confirmed)) return
+        add.submit({ studentId: student.id, allowOverCapacity: full && confirmed }, onAdded, error => {
+          if (responseCode(error) === 40904) {
+            setCapacityConflict(true)
+            setConfirmed(false)
+          }
+        })
+      }}>
+        <fieldset disabled={pending || uncertain || verifyPending} className="grid gap-3">
+          <ClassAccountPicker role="ROLE_STUDENT" value={student} onChange={account => {
+            setStudent(account)
+            setConfirmed(false)
+            add.reset()
+          }} />
+          {full && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+              Cho phép vượt sĩ số tối đa
+            </label>
+          )}
+        </fieldset>
+        {(uncertain || add.error) && (
+          <p className="error-text mt-3" role="alert">
+            {uncertain ? 'Chưa xác nhận được kết quả. Hãy tải lại danh sách sinh viên.'
+              : responseCode(add.error) === 40904 ? 'Lớp đã đủ sĩ số. Hãy xác nhận nếu vẫn muốn thêm sinh viên.'
+                : errorMessage(add.error)}
+          </p>
+        )}
+        {verifyError && <p className="error-text mt-3" role="alert">{errorMessage(verifyError)}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="button secondary" disabled={pending || uncertain || verifyPending} onClick={onDismiss}>Hủy</button>
+          {uncertain ? (
+            <button type="button" className="button primary" disabled={verifyPending} onClick={() => add.recover(onResolved)}>
+              Tải lại dữ liệu
+            </button>
+          ) : (
+            <button type="submit" className="button primary" disabled={!student || pending || verifyPending || (full && !confirmed)}>
+              {pending ? 'Đang thêm…' : 'Thêm sinh viên'}
+            </button>
+          )}
+        </div>
+      </form>
+    </FormDialog>
+  )
+}

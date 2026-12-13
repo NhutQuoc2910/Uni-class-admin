@@ -1,16 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { listClasses } from '../services/classService'
+import { api } from '../services/api'
+import { createClass, listClasses } from '../services/classService'
 import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
+import { listUsers } from '../services/userService'
 import { ClassesPage } from './ClassesPage'
 
 vi.mock('../services/classService', () => ({
+  createClass: vi.fn(),
   listClasses: vi.fn(),
 }))
+
+vi.mock('../services/userService', () => ({ listUsers: vi.fn() }))
 
 vi.mock('../services/exportService', () => ({
   downloadAdminCsv: vi.fn(),
@@ -36,16 +42,27 @@ beforeEach(() => {
         lecturerName: 'TS. Trần Minh',
         status: 'ACTIVE',
         memberCount: 45,
+        semesterId: 'current-term',
+        lecturerId: 'lecturer-1',
+        room: null,
+        maxStudents: 60,
+        effectiveVisibility: 'PRIVATE',
+        visibilityOverride: 'AUTO',
+        enrollmentOpenAt: null,
+        enrollmentCloseAt: null,
+        inheritsSemesterWindow: true,
       },
     ],
   })
   vi.mocked(downloadAdminCsv).mockResolvedValue('uniclass-classes-20261130-2100.csv')
 })
 
-afterEach(() => setSession(null))
+afterEach(() => {
+  vi.restoreAllMocks()
+  setSession(null)
+})
 
-it('xuất CSV danh sách lớp học theo bộ lọc tìm kiếm, học kỳ và trạng thái', async () => {
-  const actor = userEvent.setup()
+function renderClasses() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -57,7 +74,11 @@ it('xuất CSV danh sách lớp học theo bộ lọc tìm kiếm, học kỳ v�
       </MemoryRouter>
     </QueryClientProvider>,
   )
+}
 
+it('xuất CSV danh sách lớp học theo bộ lọc tìm kiếm, học kỳ và trạng thái', async () => {
+  const actor = userEvent.setup()
+  renderClasses()
   expect(await screen.findByText('NT118')).toBeInTheDocument()
 
   await actor.type(screen.getByLabelText('Tìm lớp'), 'NT118')
@@ -74,4 +95,120 @@ it('xuất CSV danh sách lớp học theo bộ lọc tìm kiếm, học kỳ v�
     fallbackFileName: 'uniclass-classes.csv',
   })
   expect(await screen.findByRole('status')).toHaveTextContent('uniclass-classes-20261130-2100.csv')
+})
+
+it.each([false, true])('tạo lớp trong kỳ mặc định với tùy chỉnh giờ đăng ký = %s', async custom => {
+  const actor = userEvent.setup()
+  const semesterRequest = vi.spyOn(api, 'request').mockResolvedValue({
+    data: {
+      success: true,
+      data: [
+        { id: 'upcoming-term', name: 'Kỳ tiếp theo', defaultSelected: false },
+        {
+          id: 'current-term', name: '2026-2027 HK1', defaultSelected: true,
+          enrollmentOpenAt: '2026-08-01T01:00:00Z', enrollmentCloseAt: '2026-09-01T10:00:00Z',
+          autoArchiveAt: '2026-12-31T17:00:00Z',
+        },
+      ],
+    },
+  })
+  vi.mocked(listUsers).mockResolvedValue({
+    items: [{ id: 'lecturer-1', fullName: 'Minh An', email: 'minh@uit.edu.vn', role: 'ROLE_LECTURER', status: 'ACTIVE' }],
+    page: 0, size: 20, totalElements: 1,
+  })
+  renderClasses()
+
+  expect(await screen.findByText('45/60')).toBeInTheDocument()
+  expect(screen.getByText('Riêng tư')).toBeInTheDocument()
+  await actor.click(screen.getByRole('button', { name: 'Tạo lớp học' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Tạo lớp học' }))
+  await dialog.findByRole('option', { name: '2026-2027 HK1' })
+  expect(dialog.getByRole('combobox', { name: 'Học kỳ' })).toHaveValue('current-term')
+  expect(dialog.getByRole('spinbutton', { name: 'Sĩ số tối đa' })).toHaveValue(60)
+  expect(dialog.getByText(/08:00.*01\/08\/2026|01\/08\/2026.*08:00/)).toBeInTheDocument()
+  expect(dialog.getByText(/17:00.*01\/09\/2026|01\/09\/2026.*17:00/)).toBeInTheDocument()
+  expect(semesterRequest).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/semesters',
+    params: expect.objectContaining({ selectableOnly: true }),
+  }))
+
+  const lecturer = dialog.getByRole('combobox', { name: 'Giảng viên phụ trách' })
+  await actor.type(lecturer, 'minh@uit.edu.vn')
+  await dialog.findByRole('option', { name: /Minh An/ })
+  expect(listUsers).toHaveBeenLastCalledWith({
+    q: 'minh@uit.edu.vn', role: 'ROLE_LECTURER', status: 'ACTIVE', page: 0,
+  }, expect.any(AbortSignal))
+  await actor.keyboard('{ArrowDown}{Enter}')
+  expect(lecturer).toHaveValue('Minh An')
+  await actor.type(dialog.getByLabelText('Mã lớp'), 'NT119')
+  await actor.type(dialog.getByLabelText('Tên môn học'), 'Lập trình Web')
+  await actor.type(dialog.getByLabelText('Phòng học'), 'B205')
+  if (custom) {
+    await actor.click(dialog.getByLabelText('Tùy chỉnh cho lớp này'))
+    fireEvent.change(dialog.getByLabelText('Giờ mở đăng ký'), { target: { value: '2026-08-08T08:30' } })
+    fireEvent.change(dialog.getByLabelText('Giờ đóng đăng ký'), { target: { value: '2026-08-08T08:00' } })
+    await actor.click(dialog.getByRole('button', { name: 'Tạo lớp học' }))
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Giờ mở đăng ký phải trước giờ đóng')
+    expect(createClass).not.toHaveBeenCalled()
+    fireEvent.change(dialog.getByLabelText('Giờ đóng đăng ký'), { target: { value: '2026-08-10T17:00' } })
+    await actor.selectOptions(dialog.getByRole('combobox', { name: 'Chế độ đăng ký' }), 'FORCE_PRIVATE')
+  }
+  await actor.click(dialog.getByRole('button', { name: 'Tạo lớp học' }))
+  expect(createClass).toHaveBeenCalledExactlyOnceWith({
+    code: 'NT119',
+    name: 'Lập trình Web',
+    room: 'B205',
+    semesterId: 'current-term',
+    lecturerId: 'lecturer-1',
+    maxStudents: 60,
+    enrollmentOpenAt: custom ? '2026-08-08T01:30:00.000Z' : null,
+    enrollmentCloseAt: custom ? '2026-08-10T10:00:00.000Z' : null,
+    visibilityOverride: custom ? 'FORCE_PRIVATE' : 'AUTO',
+  })
+  expect(await screen.findByText('Đã tạo lớp học.')).toBeInTheDocument()
+  expect(listClasses).toHaveBeenCalledTimes(2)
+})
+
+it('kiểm tra lớp theo mã và học kỳ đã gửi khi thao tác tạo lớp mất phản hồi', async () => {
+  const actor = userEvent.setup()
+  const page = await listClasses({ q: '', semester: '', page: 0, status: '' })
+  vi.mocked(listClasses).mockClear()
+  vi.spyOn(api, 'request').mockResolvedValue({
+    data: { success: true, data: [{ id: 'current-term', name: 'HK1', defaultSelected: true }] },
+  })
+  vi.mocked(listUsers).mockResolvedValue({
+    items: [{ id: 'lecturer-1', fullName: 'Minh An', email: 'minh@uit.edu.vn', role: 'ROLE_LECTURER', status: 'ACTIVE' }],
+    page: 0, size: 20, totalElements: 1,
+  })
+  vi.mocked(createClass).mockRejectedValue(new AxiosError('Timeout'))
+  let lookups = 0
+  vi.mocked(listClasses).mockImplementation(async filters => {
+    if (filters.q !== 'NT119') return page
+    if (++lookups === 1) throw new Error('Đọc lớp tạm thời thất bại.')
+    return {
+      ...page,
+      items: [{ ...page.items[0], code: 'NT119', name: 'Lập trình Web', maxStudents: 60 }],
+    }
+  })
+  renderClasses()
+
+  await actor.click(screen.getByRole('button', { name: 'Tạo lớp học' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Tạo lớp học' }))
+  await dialog.findByRole('option', { name: 'HK1' })
+  await actor.type(dialog.getByRole('combobox', { name: 'Giảng viên phụ trách' }), 'minh')
+  await actor.click(await dialog.findByRole('option', { name: /Minh An/ }))
+  await actor.type(dialog.getByLabelText('Mã lớp'), 'NT119')
+  await actor.type(dialog.getByLabelText('Tên môn học'), 'Lập trình Web')
+  await actor.click(dialog.getByRole('button', { name: 'Tạo lớp học' }))
+  const refresh = await dialog.findByRole('button', { name: 'Tải lại dữ liệu' })
+  expect(dialog.getByRole('button', { name: 'Hủy' })).toBeDisabled()
+  await actor.click(refresh)
+  expect(await dialog.findByText(/Đọc lớp tạm thời thất bại/)).toBeInTheDocument()
+  expect(dialog.queryByRole('button', { name: 'Tạo lớp học' })).not.toBeInTheDocument()
+  expect(listClasses).toHaveBeenCalledWith({
+    q: 'NT119', semesterId: 'current-term', page: 0, status: '',
+  }, expect.any(AbortSignal))
+  await actor.click(refresh)
+  expect(await screen.findByText(/Tìm thấy lớp NT119 có cấu hình vừa gửi/)).toBeInTheDocument()
+  expect(createClass).toHaveBeenCalledTimes(1)
 })

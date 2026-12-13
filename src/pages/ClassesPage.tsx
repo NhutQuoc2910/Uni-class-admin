@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Download, Search } from 'lucide-react'
+import { Download, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
+import { ClassForm } from '../components/classes/ClassForm'
 import { CustomSelect } from '../components/common/CustomSelect'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
@@ -17,6 +19,8 @@ export function ClassesPage() {
   const [page, setPage] = useState(0)
   const [semester, setSemester] = useState('')
   const [status, setStatus] = useState<ClassStatus | ''>('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [message, setMessage] = useState('')
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
   const classes = useQuery({
     queryKey: ['classes', q, semester, status, page],
@@ -25,6 +29,7 @@ export function ClassesPage() {
 
   return (
     <div className="page-stack">
+      {message && <p className="success-notice" role="status">{message}</p>}
       {exportNotice && <p className="success-notice" role="status">{exportNotice}</p>}
       {exportError && <div className="bento-card error-notice" role="alert">{exportError}</div>}
       <section className="bento-card overflow-hidden" aria-label="Danh sách lớp học">
@@ -68,7 +73,7 @@ export function ClassesPage() {
               setPage(0)
             }}
           />
-          <div className="pt-5 ml-auto">
+          <div className="pt-5 ml-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
               className="button secondary"
@@ -84,6 +89,12 @@ export function ClassesPage() {
               <Download size={16} aria-hidden="true" />
               {exporting ? 'Đang xuất...' : 'Xuất CSV'}
             </button>
+            <button type="button" className="button primary" onClick={() => {
+              setMessage('')
+              setShowCreate(true)
+            }}>
+              <Plus size={16} aria-hidden="true" /> Tạo lớp học
+            </button>
           </div>
         </form>
 
@@ -91,7 +102,7 @@ export function ClassesPage() {
           loading={classes.isPending}
           error={classes.error}
           retry={() => void classes.refetch()}
-          skeleton={<TableSkeleton rows={6} cols={5} />}
+          skeleton={<TableSkeleton rows={6} cols={6} />}
         >
           {classes.data?.items.length ? (
             <div className="table-scroll">
@@ -101,7 +112,8 @@ export function ClassesPage() {
                     <th scope="col">Lớp học</th>
                     <th scope="col">Học kỳ</th>
                     <th scope="col">Giảng viên</th>
-                    <th scope="col">Thành viên</th>
+                    <th scope="col">Sĩ số</th>
+                    <th scope="col">Đăng ký</th>
                     <th scope="col">Trạng thái</th>
                   </tr>
                 </thead>
@@ -116,7 +128,8 @@ export function ClassesPage() {
                       </th>
                       <td className="font-mono-num cell-nowrap">{course.semester}</td>
                       <td>{course.lecturerName}</td>
-                      <td className="font-mono-num cell-nowrap">{course.memberCount}</td>
+                      <td className="font-mono-num cell-nowrap">{course.memberCount}/{course.maxStudents ?? '—'}</td>
+                      <td className="cell-nowrap"><ClassEnrollmentBadge visibility={course.effectiveVisibility} /></td>
                       <td className="cell-nowrap"><StatusBadge status={course.status} /></td>
                     </tr>
                   ))}
@@ -129,6 +142,19 @@ export function ClassesPage() {
           {classes.data && <Pagination data={classes.data} onPage={setPage} />}
         </QueryState>
       </section>
+      {showCreate && (
+        <ClassForm
+          onDismiss={() => setShowCreate(false)}
+          onSaved={() => {
+            setShowCreate(false)
+            setMessage('Đã tạo lớp học.')
+          }}
+          onResolved={notice => {
+            setShowCreate(false)
+            setMessage(notice)
+          }}
+        />
+      )}
     </div>
   )
 }
