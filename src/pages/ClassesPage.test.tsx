@@ -5,7 +5,7 @@ import { AxiosError } from 'axios'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../services/api'
-import { createClass, listClasses } from '../services/classService'
+import { cancelClassWrite, createClass, listClasses } from '../services/classService'
 import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import { listUsers } from '../services/userService'
@@ -23,6 +23,7 @@ vi.mock(import('../services/semesterService'), async importOriginal => {
 })
 
 vi.mock('../services/classService', () => ({
+  cancelClassWrite: vi.fn(),
   createClass: vi.fn(),
   listClasses: vi.fn(),
 }))
@@ -185,12 +186,12 @@ it.each([false, true])('tạo lớp trong kỳ mặc định với tùy chỉnh 
     enrollmentOpenAt: custom ? '2026-08-08T01:30:00.000Z' : null,
     enrollmentCloseAt: custom ? '2026-08-10T10:00:00.000Z' : null,
     visibilityOverride: custom ? 'FORCE_PRIVATE' : 'AUTO',
-  })
+  }, expect.any(String))
   expect(await screen.findByText('Đã tạo lớp học.')).toBeInTheDocument()
   expect(listClasses).toHaveBeenCalledTimes(2)
 })
 
-it('kiểm tra lớp theo mã và học kỳ đã gửi khi thao tác tạo lớp mất phản hồi', async () => {
+it('khóa tạo lớp sau mất phản hồi cho đến khi máy chủ hủy yêu cầu gốc', async () => {
   const actor = userEvent.setup()
   const page = await listClasses({ q: '', semester: '', page: 0, status: '' })
   vi.mocked(listClasses).mockClear()
@@ -212,15 +213,23 @@ it('kiểm tra lớp theo mã và học kỳ đã gửi khi thao tác tạo lớ
       items: [{ ...page.items[0], code: 'NT119', name: 'Lập trình Web', maxStudents: 60 }],
     }
   })
+  vi.mocked(cancelClassWrite)
+    .mockRejectedValueOnce(new Error('Chưa thể xác nhận hủy yêu cầu.'))
+    .mockResolvedValueOnce('CANCELLED')
   renderClasses()
 
-  await actor.click(screen.getByRole('button', { name: 'Tạo lớp học' }))
-  const dialog = within(screen.getByRole('dialog', { name: 'Tạo lớp học' }))
-  await dialog.findByRole('option', { name: 'HK1' })
-  await actor.type(dialog.getByRole('combobox', { name: 'Giảng viên phụ trách' }), 'minh')
-  await actor.click(await dialog.findByRole('option', { name: /Minh An/ }))
-  await actor.type(dialog.getByLabelText('Mã lớp'), 'NT119')
-  await actor.type(dialog.getByLabelText('Tên môn học'), 'Lập trình Web')
+  async function openForm() {
+    await actor.click(screen.getByRole('button', { name: 'Tạo lớp học' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Tạo lớp học' }))
+    await dialog.findByRole('option', { name: 'HK1' })
+    await actor.type(dialog.getByRole('combobox', { name: 'Giảng viên phụ trách' }), 'minh')
+    await actor.click(await dialog.findByRole('option', { name: /Minh An/ }))
+    await actor.type(dialog.getByLabelText('Mã lớp'), 'NT119')
+    await actor.type(dialog.getByLabelText('Tên môn học'), 'Lập trình Web')
+    return dialog
+  }
+
+  const dialog = await openForm()
   await actor.click(dialog.getByRole('button', { name: 'Tạo lớp học' }))
   const refresh = await dialog.findByRole('button', { name: 'Tải lại dữ liệu' })
   expect(dialog.getByRole('button', { name: 'Hủy' })).toBeDisabled()
@@ -234,8 +243,30 @@ it('kiểm tra lớp theo mã và học kỳ đã gửi khi thao tác tạo lớ
   expect(await dialog.findByText(/Chưa tìm thấy lớp NT119/)).toBeVisible()
   expect(dialog.queryByRole('button', { name: 'Tạo lớp học' })).not.toBeInTheDocument()
   await actor.click(refresh)
-  expect(await screen.findByText(/Tìm thấy lớp NT119 có cấu hình vừa gửi/)).toBeInTheDocument()
+  expect(await dialog.findByText(/Tìm thấy lớp NT119 có cấu hình vừa gửi/)).toBeInTheDocument()
+  expect(dialog.queryByRole('button', { name: 'Tạo lớp học' })).not.toBeInTheDocument()
+
+  const cancel = dialog.getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' })
+  await actor.click(cancel)
+  expect(await dialog.findByText('Chưa thể xác nhận hủy yêu cầu.')).toBeVisible()
+  expect(dialog.queryByRole('button', { name: 'Tạo lớp học' })).not.toBeInTheDocument()
+  await actor.click(cancel)
+  expect(await screen.findByText('Đã hủy yêu cầu trước đó.')).toBeVisible()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  const key = vi.mocked(createClass).mock.calls[0][1]
+  expect(key).toMatch(/^[0-9a-f-]{36}$/)
+  expect(cancelClassWrite).toHaveBeenNthCalledWith(1, key)
+  expect(cancelClassWrite).toHaveBeenNthCalledWith(2, key)
   expect(createClass).toHaveBeenCalledTimes(1)
+
+  vi.mocked(createClass).mockResolvedValueOnce(page.items[0])
+  const freshForm = await openForm()
+  await actor.click(freshForm.getByRole('button', { name: 'Tạo lớp học' }))
+  expect(await screen.findByText('Đã tạo lớp học.')).toBeVisible()
+  const freshKey = vi.mocked(createClass).mock.calls[1][1]
+  expect(freshKey).toMatch(/^[0-9a-f-]{36}$/)
+  expect(freshKey).not.toBe(key)
 })
 
 it('chặn danh sách và CSV khi tên kỳ cũ không khớp cho đến khi chọn lại', async () => {

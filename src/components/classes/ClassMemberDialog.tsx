@@ -17,7 +17,7 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
   const add = useClassWrite<{ studentId: string; allowOverCapacity: boolean }>({
     mutationKey: ['class-add-member', course.id],
     classId: course.id,
-    send: input => addClassMember(course.id, input),
+    send: (input, requestId) => addClassMember(course.id, input, requestId),
     verify: async ({ studentId }, signal) => {
       const detail = await getClassDetail(course.id, signal)
       if (detail.id !== course.id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
@@ -25,17 +25,17 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
       const notice = verified
         ? 'Sinh viên đã có trong lớp.'
         : 'Chưa tìm thấy sinh viên đã chọn trong danh sách lớp vừa tải.'
-      return { detail, verified, notice }
+      return { detail, notice }
     },
   })
   const full = course.memberCount >= course.maxStudents || capacityConflict
-  const { pending, uncertain, verifyPending, verifyError } = add
+  const { pending, uncertain, recoveryPending, recoveryError } = add
 
   return (
-    <FormDialog title="Thêm sinh viên" pending={pending || uncertain || verifyPending} onDismiss={onDismiss}>
+    <FormDialog title="Thêm sinh viên" pending={pending || uncertain || recoveryPending} onDismiss={onDismiss}>
       <form onSubmit={event => {
         event.preventDefault()
-        if (!student || pending || uncertain || verifyPending || (full && !confirmed)) return
+        if (!student || pending || uncertain || recoveryPending || (full && !confirmed)) return
         add.submit({ studentId: student.id, allowOverCapacity: full && confirmed }, onAdded, error => {
           if (responseCode(error) === 40904) {
             setCapacityConflict(true)
@@ -43,7 +43,7 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
           }
         })
       }}>
-        <fieldset disabled={pending || uncertain || verifyPending} className="grid gap-3">
+        <fieldset disabled={pending || uncertain || recoveryPending} className="grid gap-3">
           <ClassAccountPicker role="ROLE_STUDENT" value={student} onChange={account => {
             setStudent(account)
             setConfirmed(false)
@@ -58,21 +58,30 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
         </fieldset>
         {(uncertain || add.error) && (
           <p className="error-text mt-3" role="alert">
-            {uncertain ? 'Chưa xác nhận được kết quả. Hãy tải lại danh sách sinh viên.'
+            {uncertain ? 'Chưa xác nhận được kết quả. Bạn có thể tải lại danh sách sinh viên hoặc yêu cầu máy chủ hủy thao tác đang chờ.'
               : responseCode(add.error) === 40904 ? 'Lớp đã đủ sĩ số. Hãy xác nhận nếu vẫn muốn thêm sinh viên.'
                 : errorMessage(add.error)}
           </p>
         )}
-        {verifyError && <p className="error-text mt-3" role="alert">{errorMessage(verifyError)}</p>}
-        {uncertain && !verifyError && add.verifyNotice && <p className="error-text mt-3" role="status">{add.verifyNotice}</p>}
+        {recoveryError && <p className="error-text mt-3" role="alert">{errorMessage(recoveryError)}</p>}
+        {uncertain && !recoveryError && add.recoveryNotice && <p className="error-text mt-3" role="status">{add.recoveryNotice}</p>}
         <div className="dialog-actions">
-          <button type="button" className="button secondary" disabled={pending || uncertain || verifyPending} onClick={onDismiss}>Hủy</button>
+          <button type="button" className="button secondary" disabled={pending || uncertain || recoveryPending} onClick={onDismiss}>Hủy</button>
           {uncertain ? (
-            <button type="button" className="button primary" disabled={verifyPending} onClick={() => add.recover(onResolved)}>
-              Tải lại dữ liệu
-            </button>
+            <>
+              <button type="button" className="button secondary" disabled={recoveryPending} onClick={add.recover}>
+                Tải lại dữ liệu
+              </button>
+              <button type="button" className="button primary" disabled={recoveryPending}
+                onClick={() => add.cancel(status => {
+                  if (status === 'APPLIED') onAdded()
+                  else onResolved('Đã hủy yêu cầu trước đó.')
+                })}>
+                Hủy yêu cầu chưa xác nhận
+              </button>
+            </>
           ) : (
-            <button type="submit" className="button primary" disabled={!student || pending || verifyPending || (full && !confirmed)}>
+            <button type="submit" className="button primary" disabled={!student || pending || recoveryPending || (full && !confirmed)}>
               {pending ? 'Đang thêm…' : 'Thêm sinh viên'}
             </button>
           )}

@@ -54,7 +54,7 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
   const save = useClassWrite<ClassInput>({
     mutationKey: course ? ['class-update', course.id] : ['class-create'],
     classId: course?.id,
-    send: input => course ? updateClass(course.id, input) : createClass(input),
+    send: (input, requestId) => course ? updateClass(course.id, input, requestId) : createClass(input, requestId),
     verify: async (input, signal) => {
       if (course) {
         const detail = await getClassDetail(course.id, signal)
@@ -63,11 +63,10 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
         const notice = verified
           ? `Lớp ${detail.code} đã có cấu hình vừa gửi.`
           : `Đã tải lại lớp ${detail.code}. Cấu hình hiện tại khác với yêu cầu vừa gửi.`
-        return { detail, verified, notice }
+        return { detail, notice }
       }
       const found = await findSubmittedClass(input, signal)
       return {
-        verified: found,
         notice: found
           ? `Tìm thấy lớp ${input.code} có cấu hình vừa gửi trong học kỳ đã chọn.`
           : `Chưa tìm thấy lớp ${input.code} có cấu hình vừa gửi trong học kỳ đã chọn.`,
@@ -87,13 +86,13 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
   const inheritedClose = selected?.enrollmentCloseAt ?? (sameSemester && course?.inheritsSemesterWindow ? course.enrollmentCloseAt : null)
   const localOpen = open ?? fromVietnamInstant(inheritedOpen)
   const localClose = close ?? fromVietnamInstant(inheritedClose)
-  const { pending, uncertain, verifyPending, verifyError } = save
+  const { pending, uncertain, recoveryPending, recoveryError } = save
   const error = validationError || (save.error ? errorMessage(save.error) : '')
   const canSave = Boolean(lecturer && semesterId && (selected || sameSemester))
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!canSave || !lecturer || pending || uncertain || verifyPending) return
+    if (!canSave || !lecturer || pending || uncertain || recoveryPending) return
     save.reset()
     setValidationError('')
 
@@ -137,9 +136,9 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
   }
 
   return (
-    <FormDialog title={course ? 'Chỉnh sửa lớp' : 'Tạo lớp học'} pending={pending || uncertain || verifyPending} onDismiss={onDismiss}>
+    <FormDialog title={course ? 'Chỉnh sửa lớp' : 'Tạo lớp học'} pending={pending || uncertain || recoveryPending} onDismiss={onDismiss}>
       <form onSubmit={submit}>
-        <fieldset disabled={pending || uncertain || verifyPending} className="grid gap-4">
+        <fieldset disabled={pending || uncertain || recoveryPending} className="grid gap-4">
           <label className="field">
             Học kỳ
             <select required value={selected || sameSemester ? semesterId : ''} onChange={event => {
@@ -218,19 +217,28 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
         </fieldset>
         {(uncertain || error) && (
           <p className="error-text mt-3" role="alert">
-            {uncertain ? 'Chưa xác nhận được kết quả. Hãy tải lại dữ liệu lớp học.' : error}
+            {uncertain ? 'Chưa xác nhận được kết quả. Bạn có thể tải lại dữ liệu lớp học hoặc yêu cầu máy chủ hủy thao tác đang chờ.' : error}
           </p>
         )}
-        {verifyError && <p className="error-text mt-3" role="alert">{errorMessage(verifyError)}</p>}
-        {uncertain && !verifyError && save.verifyNotice && <p className="error-text mt-3" role="status">{save.verifyNotice}</p>}
+        {recoveryError && <p className="error-text mt-3" role="alert">{errorMessage(recoveryError)}</p>}
+        {uncertain && !recoveryError && save.recoveryNotice && <p className="error-text mt-3" role="status">{save.recoveryNotice}</p>}
         <div className="dialog-actions">
-          <button type="button" className="button secondary" disabled={pending || uncertain || verifyPending} onClick={onDismiss}>Hủy</button>
+          <button type="button" className="button secondary" disabled={pending || uncertain || recoveryPending} onClick={onDismiss}>Hủy</button>
           {uncertain ? (
-            <button type="button" className="button primary" disabled={verifyPending} onClick={() => save.recover(onResolved)}>
-              Tải lại dữ liệu
-            </button>
+            <>
+              <button type="button" className="button secondary" disabled={recoveryPending} onClick={save.recover}>
+                Tải lại dữ liệu
+              </button>
+              <button type="button" className="button primary" disabled={recoveryPending}
+                onClick={() => save.cancel(status => {
+                  if (status === 'APPLIED') onSaved()
+                  else onResolved('Đã hủy yêu cầu trước đó.')
+                })}>
+                Hủy yêu cầu chưa xác nhận
+              </button>
+            </>
           ) : (
-            <button type="submit" className="button primary" disabled={pending || verifyPending || !canSave}>
+            <button type="submit" className="button primary" disabled={pending || recoveryPending || !canSave}>
               {pending ? 'Đang lưu…' : course ? 'Lưu thay đổi' : 'Tạo lớp học'}
             </button>
           )}

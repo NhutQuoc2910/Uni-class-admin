@@ -78,12 +78,12 @@ function ClassDetail({ id }: { id: string }) {
   const change = useClassWrite<Confirmation>({
     mutationKey: ['class-lifecycle', id],
     classId: id,
-    send: input => {
+    send: (input, requestId) => {
       switch (input.action) {
-        case 'archive': return archiveClass(id)
-        case 'restore': return restoreClass(id)
-        case 'delete': return deleteClass(id)
-        case 'remove': return removeClassMember(id, input.member.studentId)
+        case 'archive': return archiveClass(id, requestId)
+        case 'restore': return restoreClass(id, requestId)
+        case 'delete': return deleteClass(id, requestId)
+        case 'remove': return removeClassMember(id, input.member.studentId, requestId)
       }
     },
     verify: async (input, signal) => {
@@ -91,7 +91,7 @@ function ClassDetail({ id }: { id: string }) {
         const fresh = await getClassDetail(id, signal)
         if (fresh.id !== id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
         const result = (verified: boolean, notice: string) => ({
-          verified, detail: fresh, notice: verified ? confirmationCopy[input.action].done : notice,
+          detail: fresh, notice: verified ? confirmationCopy[input.action].done : notice,
         })
         switch (input.action) {
           case 'archive':
@@ -105,7 +105,7 @@ function ClassDetail({ id }: { id: string }) {
               'Chưa xác nhận được sinh viên đã được gỡ khỏi lớp.')
         }
       } catch (error) {
-        if (input.action === 'delete' && responseStatus(error) === 404) return { verified: true, detail: null, notice: '' }
+        if (input.action === 'delete' && responseStatus(error) === 404) return { detail: null, notice: 'Không còn tìm thấy lớp học.' }
         throw error
       }
     },
@@ -113,14 +113,14 @@ function ClassDetail({ id }: { id: string }) {
 
   const course = detail.data
   const reportSemesterId = semesterId ? course?.semesterId ?? semesterId : undefined
-  const { uncertain, verifyPending } = change
+  const { uncertain, recoveryPending } = change
   const confirmationError = confirmation?.action === 'archive' && responseStatus(change.error) === 409
     ? 'Vui lòng nhờ giảng viên chốt phiên điểm danh đang mở trước khi lưu trữ lớp.'
     : change.error
       ? errorMessage(change.error)
       : ''
-  const recoveryMessage = change.verifyError ? errorMessage(change.verifyError) : change.verifyNotice
-  const disabled = uncertain || change.pending || verifyPending || detail.isFetching
+  const recoveryMessage = change.recoveryError ? errorMessage(change.recoveryError) : change.recoveryNotice
+  const disabled = uncertain || change.pending || recoveryPending || detail.isFetching
 
   function finishChange(action: Confirmation['action'], notice: string) {
     setConfirmation(null)
@@ -129,9 +129,20 @@ function ClassDetail({ id }: { id: string }) {
   }
 
   function refreshStatus() {
-    const action = change.unresolvedInput?.action
-    if (uncertain && action) change.recover(notice => finishChange(action, notice))
+    if (uncertain) change.recover()
     else void detail.refetch()
+  }
+
+  function cancelChange() {
+    const action = change.unresolvedInput?.action
+    if (!action) return
+    change.cancel(status => {
+      if (status === 'APPLIED') finishChange(action, confirmationCopy[action].done)
+      else {
+        setConfirmation(null)
+        setMessage('Đã hủy yêu cầu trước đó.')
+      }
+    })
   }
 
   function openConfirmation(next: Confirmation) {
@@ -166,10 +177,13 @@ function ClassDetail({ id }: { id: string }) {
           <button
             type="button"
             className="button secondary"
-            disabled={verifyPending}
+            disabled={recoveryPending}
             onClick={refreshStatus}
           >
             Tải lại trạng thái
+          </button>
+          <button type="button" className="button primary" disabled={recoveryPending} onClick={cancelChange}>
+            Hủy yêu cầu chưa xác nhận
           </button>
         </div>
       )}
@@ -476,12 +490,13 @@ function ClassDetail({ id }: { id: string }) {
                 error={confirmationError}
                 recoveryMessage={recoveryMessage}
                 uncertain={uncertain}
-                pending={change.pending || verifyPending}
+                pending={change.pending || recoveryPending}
                 onConfirm={() => change.submit(confirmation, () => {
                   finishChange(confirmation.action, confirmationCopy[confirmation.action].done)
                 })}
                 onDismiss={() => setConfirmation(null)}
                 onRefresh={refreshStatus}
+                onCancelRequest={cancelChange}
               >
                 {confirmation.action === 'archive' && <>Lưu trữ lớp <strong>{course.code}</strong> và giữ lịch sử lớp học?</>}
                 {confirmation.action === 'restore' && <>Khôi phục lớp <strong>{course.code}</strong> về trạng thái đang hoạt động?</>}

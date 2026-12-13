@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../services/api'
 import {
-  addClassMember, archiveClass, deleteClass, getClassDetail, removeClassMember, restoreClass, updateClass,
+  addClassMember, archiveClass, cancelClassWrite, deleteClass, getClassDetail, removeClassMember, restoreClass, updateClass,
   type AdminClassDetail,
 } from '../services/classService'
 import { setSession } from '../services/session'
@@ -94,6 +94,7 @@ const info: AdminClassDetail = {
 vi.mock('../services/classService', () => ({
   addClassMember: vi.fn(),
   archiveClass: vi.fn(),
+  cancelClassWrite: vi.fn(),
   deleteClass: vi.fn(),
   getClassDetail: vi.fn(),
   removeClassMember: vi.fn(),
@@ -143,7 +144,7 @@ it('giữ trạng thái hoạt động khi vẫn còn phiên mở', async () => 
   expect(within(dialog).getByText(/NT118/)).toBeInTheDocument()
   await actor.click(within(dialog).getByRole('button', { name: 'Xác nhận lưu trữ' }))
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('chốt phiên điểm danh')
-  expect(archiveClass).toHaveBeenCalledExactlyOnceWith('one')
+  expect(archiveClass).toHaveBeenCalledExactlyOnceWith('one', expect.any(String))
   expect(screen.getByText('Đang hoạt động')).toBeInTheDocument()
 })
 
@@ -188,6 +189,7 @@ it('giữ khóa khôi phục đến khi đọc thấy lớp đã hoạt động'
   const timeoutFailure = new AxiosError('Gateway timeout')
   timeoutFailure.response = { status: 504, data: {} } as typeof timeoutFailure.response
   vi.mocked(restoreClass).mockRejectedValueOnce(timeoutFailure)
+  vi.mocked(cancelClassWrite).mockResolvedValueOnce('APPLIED')
 
   renderDetail('/classes/one', new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } }))
 
@@ -202,8 +204,11 @@ it('giữ khóa khôi phục đến khi đọc thấy lớp đã hoạt động'
   expect(within(dialog).queryByRole('button', { name: 'Xác nhận khôi phục' })).not.toBeInTheDocument()
   vi.mocked(getClassDetail).mockResolvedValue(activeInfo)
   await actor.click(within(dialog).getByRole('button', { name: 'Tải lại trạng thái' }))
-  expect(restoreClass).toHaveBeenCalledTimes(1)
   expect(await screen.findByText('Đang hoạt động')).toBeInTheDocument()
+  expect(within(dialog).getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' })).toBeVisible()
+  await actor.click(within(dialog).getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
+  expect(await screen.findByText('Đã khôi phục lớp học.')).toBeVisible()
+  expect(restoreClass).toHaveBeenCalledTimes(1)
 })
 
 it('hỗ trợ điều hướng bàn phím ArrowRight/End/Home và liên kết ARIA trên Tabs', async () => {
@@ -257,14 +262,14 @@ it('giữ kỳ cũ không còn selectable và giữ trần khi lớp vượt sĩ
   await actor.click(dialog.getByRole('button', { name: 'Lưu thay đổi' }))
   expect(updateClass).toHaveBeenNthCalledWith(1, 'one', expect.objectContaining({
     semesterId: 'term-1', lecturerId: 'lecturer-1', maxStudents: 1, enrollmentOpenAt: null, enrollmentCloseAt: null,
-  }))
+  }), expect.any(String))
   await screen.findByText('Đã cập nhật lớp học.')
   await actor.click(edit)
   await actor.selectOptions(dialogForEdit().getByRole('combobox', { name: 'Học kỳ' }), 'term-2')
   await actor.click(dialogForEdit().getByRole('button', { name: 'Lưu thay đổi' }))
   expect(updateClass).toHaveBeenNthCalledWith(2, 'one', expect.objectContaining({
     semesterId: 'term-2', maxStudents: 1, enrollmentOpenAt: null, enrollmentCloseAt: null,
-  }))
+  }), expect.any(String))
 })
 
 it.each(['AUTO', 'FORCE_PUBLIC'] as const)('chỉ giữ Mở ngay ở kỳ hiện tại không còn selectable khi lớp đã lưu %s', async savedVisibility => {
@@ -288,7 +293,7 @@ it.each(['AUTO', 'FORCE_PUBLIC'] as const)('chỉ giữ Mở ngay ở kỳ hiệ
   expect(updateClass).toHaveBeenCalledExactlyOnceWith('one', expect.objectContaining({
     semesterId: 'term-1',
     visibilityOverride: savedVisibility,
-  }))
+  }), expect.any(String))
 })
 
 function dialogForEdit() {
@@ -335,7 +340,10 @@ it('giữ hộp thoại sửa lớp đến khi tải lại thành công đúng l
   await actor.click(refresh)
   expect(await dialog.findByText(/Chưa đọc được cấu hình lớp/)).toBeInTheDocument()
   await actor.click(refresh)
-  expect(await screen.findByText('Lớp NT118 đã có cấu hình vừa gửi.')).toBeInTheDocument()
+  expect(await dialog.findByText('Lớp NT118 đã có cấu hình vừa gửi.')).toBeInTheDocument()
+  vi.mocked(cancelClassWrite).mockResolvedValueOnce('APPLIED')
+  await actor.click(dialog.getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
+  expect(await screen.findByText('Đã cập nhật lớp học.')).toBeVisible()
   expect(getClassDetail).toHaveBeenNthCalledWith(3, 'one', expect.any(AbortSignal))
   expect(updateClass).toHaveBeenCalledTimes(1)
 })
@@ -399,7 +407,10 @@ it('đối chiếu danh sách sinh viên của đúng lớp sau khi thao tác th
   expect(await dialog.findByText('Chưa tìm thấy sinh viên đã chọn trong danh sách lớp vừa tải.')).toBeInTheDocument()
   expect(dialog.queryByRole('button', { name: 'Thêm sinh viên' })).not.toBeInTheDocument()
   await actor.click(refresh)
-  expect(await screen.findByText('Sinh viên đã có trong lớp.')).toBeInTheDocument()
+  expect(await dialog.findByText('Sinh viên đã có trong lớp.')).toBeInTheDocument()
+  vi.mocked(cancelClassWrite).mockResolvedValueOnce('APPLIED')
+  await actor.click(dialog.getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
+  expect(await screen.findByText('Đã thêm sinh viên vào lớp.')).toBeVisible()
   expect(getClassDetail).toHaveBeenNthCalledWith(3, 'one', expect.any(AbortSignal))
   expect(addClassMember).toHaveBeenCalledTimes(1)
 })
@@ -424,8 +435,13 @@ it('đối soát lệnh xóa lớp sau khi mở lại trang và tải lại lầ
   notFound.response = { status: 404, data: {} } as typeof notFound.response
   vi.mocked(getClassDetail).mockRejectedValue(notFound)
   await actor.click(screen.getByRole('button', { name: 'Thử lại' }))
+  expect(await screen.findByText('Không còn tìm thấy lớp học.')).toBeVisible()
+  expect(screen.queryByRole('heading', { name: 'Danh sách sau khi xóa' })).not.toBeInTheDocument()
+  vi.mocked(cancelClassWrite).mockResolvedValueOnce('APPLIED')
+  await actor.click(screen.getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
   expect(await screen.findByRole('heading', { name: 'Danh sách sau khi xóa' })).toBeVisible()
-  expect(deleteClass).toHaveBeenCalledExactlyOnceWith('one')
+  expect(deleteClass).toHaveBeenCalledExactlyOnceWith('one', expect.any(String))
+  expect(cancelClassWrite).toHaveBeenCalledExactlyOnceWith(vi.mocked(deleteClass).mock.calls[0][1])
 })
 
 it.each([40904, 40903])('chỉ yêu cầu xác nhận vượt sĩ số sau mã nghiệp vụ 40904 (%s)', async code => {
@@ -450,7 +466,7 @@ it.each([40904, 40903])('chỉ yêu cầu xác nhận vượt sĩ số sau mã n
   }, expect.any(AbortSignal))
   const submit = dialog.getByRole('button', { name: 'Thêm sinh viên' })
   await actor.click(submit)
-  expect(addClassMember).toHaveBeenNthCalledWith(1, 'one', { studentId: 'st-3', allowOverCapacity: false })
+  expect(addClassMember).toHaveBeenNthCalledWith(1, 'one', { studentId: 'st-3', allowOverCapacity: false }, expect.any(String))
   await dialog.findByRole('alert')
   const confirmation = dialog.queryByRole('checkbox', { name: 'Cho phép vượt sĩ số tối đa' })
   if (code === 40904) {
@@ -458,7 +474,7 @@ it.each([40904, 40903])('chỉ yêu cầu xác nhận vượt sĩ số sau mã n
     expect(submit).toBeDisabled()
     await actor.click(confirmation!)
     await actor.click(submit)
-    expect(addClassMember).toHaveBeenNthCalledWith(2, 'one', { studentId: 'st-3', allowOverCapacity: true })
+    expect(addClassMember).toHaveBeenNthCalledWith(2, 'one', { studentId: 'st-3', allowOverCapacity: true }, expect.any(String))
     expect(await screen.findByText('Đã thêm sinh viên vào lớp.')).toBeInTheDocument()
     expect(getClassDetail).toHaveBeenCalledTimes(2)
   } else {
@@ -482,7 +498,7 @@ it('cho chọn vượt sĩ số khi dữ liệu lớp PRIVATE đã đầy và x�
   expect(dialog.getByText(/Nguyễn An/)).toBeInTheDocument()
   expect(removeClassMember).not.toHaveBeenCalled()
   await actor.click(dialog.getByRole('button', { name: 'Xác nhận gỡ sinh viên' }))
-  expect(removeClassMember).toHaveBeenCalledExactlyOnceWith('one', 'st-1')
+  expect(removeClassMember).toHaveBeenCalledExactlyOnceWith('one', 'st-1', expect.any(String))
   expect(await screen.findByText('Đã gỡ sinh viên khỏi lớp.')).toBeInTheDocument()
   expect(getClassDetail).toHaveBeenCalledTimes(2)
 })
@@ -498,7 +514,7 @@ it.each(['ACTIVE', 'ARCHIVED'] as const)('xác nhận xóa lớp trống %s rồ
   const dialog = within(screen.getByRole('dialog', { name: 'Xóa lớp' }))
   expect(deleteClass).not.toHaveBeenCalled()
   await actor.click(dialog.getByRole('button', { name: 'Xác nhận xóa lớp' }))
-  expect(deleteClass).toHaveBeenCalledExactlyOnceWith('one')
+  expect(deleteClass).toHaveBeenCalledExactlyOnceWith('one', expect.any(String))
   expect(await screen.findByRole('heading', { name: 'Danh sách sau khi xóa' })).toBeInTheDocument()
 })
 
