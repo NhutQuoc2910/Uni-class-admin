@@ -18,6 +18,10 @@ import {
 import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import { AttendancePage } from './AttendancePage'
+import { listSemesters } from '../services/semesterService'
+import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
+
+vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
 
 vi.mock('../services/attendanceService', () => ({
   getAttendanceSummary: vi.fn(),
@@ -132,6 +136,7 @@ function LocationSearch() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(listSemesters).mockResolvedValue([semesterFixture(FIRST_SEMESTER_ID, 'HK1'), semesterFixture(SECOND_SEMESTER_ID, 'HK2', '2026-10-01')])
   setSession({
     token: 'local-session',
     user: { id: 'admin', email: 'admin@uniclass.app', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
@@ -482,21 +487,21 @@ it('hiển thị bộ lọc Học kỳ trong thanh bộ lọc và lọc lại da
   renderAttendance('/attendance?classId=class-1&semester=HK1')
 
   const list = screen.getByRole('region', { name: 'Danh sách phiên điểm danh QR' })
-  expect(within(list).getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('HK1')
+  await waitFor(() => expect(within(list).getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('HK1'))
 
   await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
   await actor.click(screen.getByRole('option', { name: 'HK2' }))
 
   await waitFor(() => {
-    expect(getAttendanceSummary).toHaveBeenCalledWith('HK2', expect.any(AbortSignal))
+    expect(getAttendanceSummary).toHaveBeenCalledWith(SECOND_SEMESTER_ID, expect.any(AbortSignal))
     expect(listAttendanceSessions).toHaveBeenCalledWith(
-      expect.objectContaining({ semester: 'HK2', classId: 'class-1' }),
+      expect.objectContaining({ semesterId: SECOND_SEMESTER_ID, classId: 'class-1' }),
       expect.any(AbortSignal),
     )
   })
 })
 
-it('lấy học kỳ từ danh sách cảnh báo nếu thống kê không tải được', async () => {
+it('dùng danh mục học kỳ để lọc và xuất CSV cảnh báo lớp', async () => {
   const actor = userEvent.setup()
   vi.mocked(getAttendanceSummary).mockRejectedValue(new Error('Không tải được thống kê'))
   renderAttendance('/attendance?tab=alerts')
@@ -505,9 +510,14 @@ it('lấy học kỳ từ danh sách cảnh báo nếu thống kê không tải 
   await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
   await actor.click(screen.getByRole('option', { name: 'HK2' }))
   await waitFor(() => expect(listClassAbsenceAlerts).toHaveBeenCalledWith(
-    expect.objectContaining({ semester: 'HK2' }),
+    expect.objectContaining({ semesterId: SECOND_SEMESTER_ID }),
     expect.any(AbortSignal),
   ))
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/attendance-alerts-classes',
+    params: { semesterId: SECOND_SEMESTER_ID },
+  }))
 })
 
 it('xóa lọc lớp trong cảnh báo sinh viên và giữ góc xem trên URL', async () => {
@@ -520,4 +530,37 @@ it('xóa lọc lớp trong cảnh báo sinh viên và giữ góc xem trên URL',
   const params = new URLSearchParams(screen.getByTestId('attendance-search').textContent ?? '')
   expect(params.has('classId')).toBe(false)
   expect(params.get('view')).toBe('students')
+})
+
+
+it('đặt lại trang và ẩn dữ liệu học kỳ trước trong lúc kỳ mới đang tải', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(listAttendanceSessions).mockImplementation(filters => {
+    if (filters.semesterId === SECOND_SEMESTER_ID) return new Promise(() => {})
+    return Promise.resolve({
+      page: filters.page ?? 0,
+      size: 20,
+      totalElements: 40,
+      availableSemesters: [],
+      items: [openSession],
+    })
+  })
+  renderAttendance(`/attendance?semesterId=${FIRST_SEMESTER_ID}`)
+
+  await actor.click(await screen.findByRole('button', { name: 'Trang sau' }))
+  expect(await screen.findByText('Trang 2 / 2')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'NT118' })).toBeInTheDocument()
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(screen.getByRole('option', { name: 'HK2' }))
+
+  await waitFor(() => expect(listAttendanceSessions).toHaveBeenLastCalledWith(
+    expect.objectContaining({ semesterId: SECOND_SEMESTER_ID, page: 0 }),
+    expect.any(AbortSignal),
+  ))
+  expect(screen.queryByRole('link', { name: 'NT118' })).not.toBeInTheDocument()
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/attendance-sessions',
+    params: expect.objectContaining({ semesterId: SECOND_SEMESTER_ID }),
+  }))
 })

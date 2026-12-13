@@ -19,6 +19,7 @@ export function CustomSelect({
   label,
   value,
   options,
+  placeholder,
   onChange,
   inline = false,
   disabled = false,
@@ -26,8 +27,9 @@ export function CustomSelect({
   menuAlign = 'left',
 }: {
   label: string
-  value: string
+  value: string | undefined
   options: SelectOption[]
+  placeholder?: string
   onChange: (value: string) => void
   inline?: boolean
   disabled?: boolean
@@ -45,11 +47,9 @@ export function CustomSelect({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLUListElement>(null)
 
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex(option => option.value === value),
-  )
-  const selectedOption = options[selectedIndex] ?? options[0]
+  const matchingIndex = options.findIndex(option => option.value === value)
+  const selectedIndex = Math.max(0, matchingIndex)
+  const selectedLabel = matchingIndex < 0 && placeholder ? placeholder : options[selectedIndex]?.label
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return
@@ -167,7 +167,7 @@ export function CustomSelect({
       onClick={() => (open ? setOpen(false) : openMenu(selectedIndex))}
       onKeyDown={handleTriggerKeyDown}
     >
-      <span className="truncate">{selectedOption?.label ?? '—'}</span>
+      <span className="truncate">{selectedLabel ?? '—'}</span>
       <ChevronDown size={15} className="custom-select-chevron" aria-hidden="true" />
     </button>
   )

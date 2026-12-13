@@ -1,15 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../services/api'
 import { createClass, listClasses } from '../services/classService'
 import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import { listUsers } from '../services/userService'
+import { FIRST_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
 import { ClassesPage } from './ClassesPage'
+
+vi.mock(import('../services/semesterService'), async importOriginal => {
+  const original = await importOriginal()
+  return {
+    ...original,
+    listSemesters: (...args: Parameters<typeof original.listSemesters>) => args[0]?.selectableOnly
+      ? original.listSemesters(...args)
+      : Promise.resolve([semesterFixture(FIRST_SEMESTER_ID, '2026-2027 HK1')]),
+  }
+})
 
 vi.mock('../services/classService', () => ({
   createClass: vi.fn(),
@@ -62,11 +73,16 @@ afterEach(() => {
   setSession(null)
 })
 
-function renderClasses() {
+function ClassesLocation() {
+  return <div data-testid="classes-location">{useLocation().search}</div>
+}
+
+function renderClasses(entry = '/classes') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/classes']}>
+      <MemoryRouter initialEntries={[entry]}>
+        <ClassesLocation />
         <Routes>
           <Route path="/classes" element={<ClassesPage />} />
           <Route path="/classes/:id" element={<div>Chi tiết lớp</div>} />
@@ -89,9 +105,14 @@ it('xuất CSV danh sách lớp học theo bộ lọc tìm kiếm, học kỳ v�
   await actor.click(screen.getByRole('option', { name: 'Đang hoạt động' }))
 
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(listClasses).toHaveBeenCalledWith(
+    { q: 'NT118', semesterId: FIRST_SEMESTER_ID, status: 'ACTIVE', page: 0 },
+    expect.any(AbortSignal),
+  )
+  expect(screen.getByTestId('classes-location')).toHaveTextContent(`semesterId=${FIRST_SEMESTER_ID}`)
   expect(downloadAdminCsv).toHaveBeenCalledWith({
     url: '/admin/exports/classes',
-    params: { q: 'NT118', semester: '2026-2027 HK1', status: 'ACTIVE' },
+    params: { q: 'NT118', semesterId: FIRST_SEMESTER_ID, status: 'ACTIVE' },
     fallbackFileName: 'uniclass-classes.csv',
   })
   expect(await screen.findByRole('status')).toHaveTextContent('uniclass-classes-20261130-2100.csv')
@@ -211,4 +232,22 @@ it('kiểm tra lớp theo mã và học kỳ đã gửi khi thao tác tạo lớ
   await actor.click(refresh)
   expect(await screen.findByText(/Tìm thấy lớp NT119 có cấu hình vừa gửi/)).toBeInTheDocument()
   expect(createClass).toHaveBeenCalledTimes(1)
+})
+
+it('chặn danh sách và CSV khi tên kỳ cũ không khớp cho đến khi chọn lại', async () => {
+  const actor = userEvent.setup()
+  renderClasses('/classes?semester=Kỳ+không+còn')
+  expect(await screen.findByText(/Vui lòng chọn lại học kỳ/)).toBeInTheDocument()
+  expect(listClasses).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: /Xuất CSV/i })).toBeDisabled()
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).not.toHaveBeenCalled()
+
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(screen.getByRole('option', { name: 'Tất cả học kỳ' }))
+  await waitFor(() => expect(listClasses).toHaveBeenCalledWith(
+    { q: '', semesterId: undefined, status: '', page: 0 },
+    expect.any(AbortSignal),
+  ))
+  expect(screen.getByTestId('classes-location')).toBeEmptyDOMElement()
 })

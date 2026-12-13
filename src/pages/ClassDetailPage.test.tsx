@@ -11,6 +11,7 @@ import {
 } from '../services/classService'
 import { setSession } from '../services/session'
 import { listUsers } from '../services/userService'
+import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID } from '../test/semesterFixtures'
 import { ClassDetailPage } from './ClassDetailPage'
 
 const info: AdminClassDetail = {
@@ -115,10 +116,10 @@ afterEach(() => {
   setSession(null)
 })
 
-function renderDetail() {
+function renderDetail(entry = '/classes/one') {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/classes/one']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/classes/:id" element={<ClassDetailPage />} />
           <Route path="/classes" element={<h1>Danh sách sau khi xóa</h1>} />
@@ -452,4 +453,22 @@ it('tắt sửa lớp và quản lý sinh viên khi lớp đã lưu trữ', asyn
   expect(screen.queryByRole('button', { name: 'Chỉnh sửa lớp' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Thêm sinh viên' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Xóa khỏi lớp/ })).not.toBeInTheDocument()
+})
+
+
+it('giữ bộ lọc của danh sách và dùng kỳ hiện tại của lớp khi chuyển sang báo cáo', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(getClassDetail).mockResolvedValue({ ...info, semesterId: SECOND_SEMESTER_ID })
+  renderDetail(`/classes/one?semesterId=${FIRST_SEMESTER_ID}`)
+
+  expect(await screen.findByRole('link', { name: /điểm danh QR của lớp/i })).toHaveAttribute(
+    'href', `/attendance?classId=one&semesterId=${SECOND_SEMESTER_ID}`,
+  )
+  expect(screen.getByRole('link', { name: /danh sách lớp học/i })).toHaveAttribute(
+    'href', `/classes?semesterId=${FIRST_SEMESTER_ID}`,
+  )
+  await actor.click(screen.getByRole('tab', { name: /Lịch học & Học vụ/i }))
+  expect(screen.getByRole('link', { name: /Bài tập của lớp/i })).toHaveAttribute(
+    'href', `/academics?tab=assignments&classId=one&semesterId=${SECOND_SEMESTER_ID}`,
+  )
 })

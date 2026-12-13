@@ -69,10 +69,10 @@ export interface AdminStudentAbsenceAlert {
   absenceRate: number | null
 }
 
-export function getAttendanceSummary(semester: string, signal?: AbortSignal) {
+export function getAttendanceSummary(semesterId?: string, signal?: AbortSignal) {
   return request<AdminAttendanceSummary>({
     url: '/admin/attendance/summary',
-    params: { semester: semester || undefined },
+    params: { semesterId },
     signal,
   })
 }
@@ -80,7 +80,7 @@ export function getAttendanceSummary(semester: string, signal?: AbortSignal) {
 export function listAttendanceSessions(
   filters: {
     q?: string
-    semester?: string
+    semesterId?: string
     classId?: string
     status?: SessionStatus | ''
     page?: number
@@ -92,7 +92,7 @@ export function listAttendanceSessions(
     url: '/admin/attendance/sessions',
     params: {
       q: filters.q || undefined,
-      semester: filters.semester || undefined,
+      semesterId: filters.semesterId || undefined,
       classId: filters.classId || undefined,
       status: filters.status || undefined,
       page: filters.page ?? 0,
@@ -117,13 +117,13 @@ export function closeAttendanceSession(id: string) {
 }
 
 export function listClassAbsenceAlerts(
-  filters: { semester?: string; page?: number; size?: number },
+  filters: { semesterId?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
   return request<SemesterPage<LowAttendanceClassSummary>>({
     url: '/admin/attendance/alerts/classes',
     params: {
-      semester: filters.semester || undefined,
+      semesterId: filters.semesterId || undefined,
       page: filters.page ?? 0,
       size: filters.size ?? 20,
     },
@@ -132,14 +132,14 @@ export function listClassAbsenceAlerts(
 }
 
 export function listStudentAbsenceAlerts(
-  filters: { q?: string; semester?: string; classId?: string; page?: number; size?: number },
+  filters: { q?: string; semesterId?: string; classId?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
   return request<SemesterPage<AdminStudentAbsenceAlert>>({
     url: '/admin/attendance/alerts/students',
     params: {
       q: filters.q || undefined,
-      semester: filters.semester || undefined,
+      semesterId: filters.semesterId || undefined,
       classId: filters.classId || undefined,
       page: filters.page ?? 0,
       size: filters.size ?? 20,

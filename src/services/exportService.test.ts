@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosResponse } from 'axios'
+import { FIRST_SEMESTER_ID } from '../test/semesterFixtures'
 import { api } from './api'
 import { downloadAdminCsv } from './exportService'
 import { setSession } from './session'
@@ -58,6 +59,23 @@ describe('exportService.downloadAdminCsv', () => {
     expect(createdAnchor?.download).toBe('uniclass-users-20261130-2100.csv')
     expect(createdAnchor?.click).toHaveBeenCalledTimes(1)
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-csv-url')
+  })
+
+  it('giữ UUID kỳ và bỏ tên kỳ cũ khi cả hai cùng có mặt', async () => {
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({
+      data: new Blob(),
+      headers: {},
+    } as AxiosResponse<Blob>)
+
+    await downloadAdminCsv({
+      url: '/admin/exports/classes',
+      params: { q: 'NT118', semesterId: FIRST_SEMESTER_ID, semester: 'Tên kỳ cũ' },
+      fallbackFileName: 'classes.csv',
+    })
+
+    expect(getSpy).toHaveBeenCalledWith('/admin/exports/classes', expect.objectContaining({
+      params: { q: 'NT118', semesterId: FIRST_SEMESTER_ID },
+    }))
   })
 
   it('hủy tải xuống nếu quản trị viên đăng xuất trước khi yêu cầu hoàn tất', async () => {

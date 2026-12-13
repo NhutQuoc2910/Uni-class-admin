@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, BookOpen, CalendarClock, ClipboardList, Pencil, RotateCcw, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { semesterSearchParams } from '../lib/semesterFilter'
 import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
 import { ClassForm } from '../components/classes/ClassForm'
 import { ClassMemberDialog } from '../components/classes/ClassMemberDialog'
@@ -72,6 +73,9 @@ function ClassDetail({ id }: { id: string }) {
   const [message, setMessage] = useState('')
   const client = useQueryClient()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const semesterId = params.get('semesterId') ?? undefined
+  const classesLink = { pathname: '/classes', search: semesterSearchParams('', semesterId).toString() }
 
   const detail = useQuery({
     queryKey: ['class', id],
@@ -106,6 +110,7 @@ function ClassDetail({ id }: { id: string }) {
   })
 
   const course = detail.data
+  const reportSemesterId = semesterId ? course?.semesterId ?? semesterId : undefined
   const uncertain = change.isError && isUncertainWrite(change.error)
   const confirmationError = confirmation?.action === 'archive' && responseStatus(change.error) === 409
     ? 'Vui lòng nhờ giảng viên chốt phiên điểm danh đang mở trước khi lưu trữ lớp.'
@@ -120,7 +125,7 @@ function ClassDetail({ id }: { id: string }) {
     if (!sentSession || getSession() !== sentSession) return
     if (change.variables?.confirmation.action === 'delete' && responseStatus(result.error) === 404) {
       await refreshClassData(client)
-      if (getSession() === sentSession) void navigate('/classes', { replace: true })
+      if (getSession() === sentSession) void navigate(classesLink, { replace: true })
       return
     }
     if (result.isSuccess) {
@@ -151,7 +156,7 @@ function ClassDetail({ id }: { id: string }) {
 
   return (
     <div className="page-stack">
-      <Link className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] w-fit" to="/classes">
+      <Link className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] w-fit" to={classesLink}>
         <ArrowLeft size={16} aria-hidden="true" />
         Danh sách lớp học
       </Link>
@@ -195,7 +200,7 @@ function ClassDetail({ id }: { id: string }) {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Link className="button secondary" to={`/attendance?classId=${course.id}`}>
+                <Link className="button secondary" to={{ pathname: '/attendance', search: semesterSearchParams(`classId=${course.id}`, reportSemesterId).toString() }}>
                   Điểm danh QR của lớp
                 </Link>
                 {course.status === 'ACTIVE' ? (
@@ -390,7 +395,7 @@ function ClassDetail({ id }: { id: string }) {
                           <div className="font-mono-num text-xl font-extrabold">{number.format(course.assignmentCount ?? 0)}</div>
                         </div>
                       </div>
-                      <Link className="button secondary small" to={`/academics?tab=assignments&classId=${course.id}`}>
+                      <Link className="button secondary small" to={{ pathname: '/academics', search: semesterSearchParams(`tab=assignments&classId=${course.id}`, reportSemesterId).toString() }}>
                         Bài tập của lớp
                       </Link>
                     </article>
@@ -402,7 +407,7 @@ function ClassDetail({ id }: { id: string }) {
                           <div className="font-mono-num text-xl font-extrabold">{number.format(course.materialCount ?? 0)}</div>
                         </div>
                       </div>
-                      <Link className="button secondary small" to={`/academics?tab=materials&classId=${course.id}`}>
+                      <Link className="button secondary small" to={{ pathname: '/academics', search: semesterSearchParams(`tab=materials&classId=${course.id}`, reportSemesterId).toString() }}>
                         Học liệu của lớp
                       </Link>
                     </article>
@@ -476,7 +481,7 @@ function ClassDetail({ id }: { id: string }) {
                   onSuccess: (_result, { confirmation, sentSession }) => {
                     if (!sentSession || getSession() !== sentSession) return
                     setConfirmation(null)
-                    if (confirmation.action === 'delete') void navigate('/classes', { replace: true })
+                    if (confirmation.action === 'delete') void navigate(classesLink, { replace: true })
                     else setMessage(confirmationCopy[confirmation.action].done)
                   },
                 })}

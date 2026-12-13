@@ -1,10 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getAttendanceByClass, getOverview, type AdminOverview } from '../services/dashboardService'
 import { DashboardPage } from './DashboardPage'
+import { listSemesters } from '../services/semesterService'
+import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
+
+vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
 
 vi.mock('../services/dashboardService', () => ({
   getOverview: vi.fn(),
@@ -94,6 +98,7 @@ const sampleOverview: AdminOverview = {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(listSemesters).mockResolvedValue([semesterFixture(FIRST_SEMESTER_ID, 'HK1'), semesterFixture(SECOND_SEMESTER_ID, 'HK2', '2026-10-01')])
   vi.mocked(getOverview).mockResolvedValue(sampleOverview)
   vi.mocked(getAttendanceByClass).mockResolvedValue({
     page: 0,
@@ -114,11 +119,16 @@ beforeEach(() => {
   })
 })
 
-function renderDashboard() {
+function UrlProbe() {
+  return <div data-testid="dashboard-location">{useNavigationType()} {useLocation().search}</div>
+}
+
+function renderDashboard(entry = '/') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <DashboardPage />
+        <UrlProbe />
       </QueryClientProvider>
     </MemoryRouter>,
   )
@@ -131,7 +141,7 @@ it('hiển thị số liệu và trạng thái chưa có chuyên cần theo lớ
   expect(await screen.findByText('Chưa có dữ liệu')).toBeInTheDocument()
   expect(screen.getAllByRole('link', { name: /NT118/ })[0]).toHaveAttribute('href', '/classes/one')
   expect(getOverview).toHaveBeenCalled()
-  expect(getAttendanceByClass).toHaveBeenCalledWith({ semester: '', page: 0, size: 10 }, expect.any(AbortSignal))
+  expect(getAttendanceByClass).toHaveBeenCalledWith({ semesterId: undefined, page: 0, size: 10 }, expect.any(AbortSignal))
 })
 
 it('hiển thị DashboardSkeleton khi đang tải và render đầy đủ Bento cards khi có dữ liệu', async () => {
@@ -169,8 +179,8 @@ it('đồng bộ lọc học kỳ cho cả overview và attendance-by-class', as
   await actor.click(select)
   await actor.click(screen.getByRole('option', { name: 'HK1' }))
 
-  expect(getOverview).toHaveBeenCalledWith('HK1', expect.any(AbortSignal))
-  expect(getAttendanceByClass).toHaveBeenCalledWith({ semester: 'HK1', page: 0, size: 10 }, expect.any(AbortSignal))
+  expect(getOverview).toHaveBeenCalledWith(FIRST_SEMESTER_ID, expect.any(AbortSignal))
+  expect(getAttendanceByClass).toHaveBeenCalledWith({ semesterId: FIRST_SEMESTER_ID, page: 0, size: 10 }, expect.any(AbortSignal))
 })
 
 it('hỗ trợ bàn phím ArrowRight trên tab biểu đồ AttendanceAnalyticsCard và gắn role tabpanel', async () => {
@@ -188,4 +198,53 @@ it('hỗ trợ bàn phím ArrowRight trên tab biểu đồ AttendanceAnalyticsC
   expect(byClassTab).toHaveFocus()
   expect(byClassTab).toHaveAttribute('aria-selected', 'true')
   expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', byClassTab.id)
+})
+
+it('phân giải tên cũ theo danh mục rồi thay URL, giữ các tham số còn lại', async () => {
+  renderDashboard('/?semester=%20hk1%28%20%29%09&source=old')
+  expect(getOverview).not.toHaveBeenCalled()
+  expect(getAttendanceByClass).not.toHaveBeenCalled()
+  expect(await screen.findByText('12')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByTestId('dashboard-location')).toHaveTextContent(
+    `REPLACE ?source=old&semesterId=${FIRST_SEMESTER_ID}`,
+  ))
+  expect(getOverview).toHaveBeenCalledWith(FIRST_SEMESTER_ID, expect.any(AbortSignal))
+})
+
+it('ưu tiên UUID, đọc nhãn đã đổi và giữ UUID ở liên kết điểm danh', async () => {
+  vi.mocked(listSemesters).mockResolvedValue([
+    semesterFixture(FIRST_SEMESTER_ID, 'Tên cũ'),
+    semesterFixture(SECOND_SEMESTER_ID, 'Tên mới', '2026-12-01'),
+  ])
+  const actor = userEvent.setup()
+  renderDashboard(`/?semesterId=${SECOND_SEMESTER_ID}&semester=Tên+cũ`)
+
+  expect(await screen.findByText('12')).toBeInTheDocument()
+  expect(getOverview).toHaveBeenCalledWith(SECOND_SEMESTER_ID, expect.any(AbortSignal))
+  expect(getAttendanceByClass).toHaveBeenCalledWith({ semesterId: SECOND_SEMESTER_ID, page: 0, size: 10 }, expect.any(AbortSignal))
+  await waitFor(() => expect(screen.getByTestId('dashboard-location')).not.toHaveTextContent('semester='))
+  expect(screen.getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('Tên mới')
+  expect(screen.getByRole('link', { name: /Xem.*cảnh báo/i })).toHaveAttribute(
+    'href', `/attendance?tab=alerts&semesterId=${SECOND_SEMESTER_ID}`,
+  )
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Tất cả học kỳ', 'Tên mới', 'Tên cũ'])
+})
+
+it('bỏ kết quả về trễ của học kỳ trước sau khi đổi bộ lọc', async () => {
+  const actor = userEvent.setup()
+  let finishFirst!: (data: AdminOverview) => void
+  vi.mocked(getOverview).mockImplementation(id => id === FIRST_SEMESTER_ID
+    ? new Promise(resolve => { finishFirst = resolve })
+    : Promise.resolve({ ...sampleOverview, userCount: 38 }))
+  renderDashboard(`/?semesterId=${FIRST_SEMESTER_ID}`)
+  await waitFor(() => expect(getOverview).toHaveBeenCalledWith(FIRST_SEMESTER_ID, expect.any(AbortSignal)))
+
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(await screen.findByRole('option', { name: 'HK2' }))
+  expect(await screen.findByText('38')).toBeInTheDocument()
+
+  await act(async () => finishFirst({ ...sampleOverview, userCount: 97 }))
+  expect(screen.queryByText('97')).not.toBeInTheDocument()
+  expect(screen.getByText('38')).toBeInTheDocument()
 })

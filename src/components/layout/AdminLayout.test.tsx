@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FIRST_SEMESTER_ID } from '../../test/semesterFixtures'
 import { ThemeProvider } from '../../context/ThemeContext'
 import { getSession, setSession } from '../../services/session'
 import { AdminLayout } from './AdminLayout'
@@ -38,6 +39,25 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
   it('chuyển mục học vụ không mang theo ID chi tiết của mục trước', () => {
     renderLayout('/academics?tab=materials&semester=HK1&materialId=old')
     expect(screen.getByRole('link', { name: 'Bài tập' })).toHaveAttribute('href', '/academics?semester=HK1')
+  })
+
+  it('giữ UUID học kỳ khi chuyển tab và bỏ ID chi tiết', async () => {
+    const actor = userEvent.setup()
+    renderLayout(`/attendance?semesterId=${FIRST_SEMESTER_ID}&classId=cls-1&sessionId=old`)
+    expect(screen.getByRole('link', { name: 'Cảnh báo' })).toHaveAttribute(
+      'href', `/attendance?semesterId=${FIRST_SEMESTER_ID}&classId=cls-1&tab=alerts`,
+    )
+    await actor.click(screen.getByRole('button', { name: 'Học liệu & Bài tập' }))
+    expect(screen.getByRole('link', { name: 'Bài tập' })).toHaveAttribute(
+      'href', `/academics?semesterId=${FIRST_SEMESTER_ID}`,
+    )
+  })
+
+  it.each(['semester=K%E1%BB%B3+c%C5%A9', 'semesterId='])('giữ bộ lọc chờ phân giải khi đổi nhóm báo cáo (%s)', async scope => {
+    const actor = userEvent.setup()
+    renderLayout(`/?${scope}`)
+    await actor.click(screen.getByRole('button', { name: 'Điểm danh QR' }))
+    expect(screen.getByRole('link', { name: 'Phiên điểm danh' })).toHaveAttribute('href', `/attendance?${scope}`)
   })
 
   afterEach(() => {
@@ -93,7 +113,7 @@ describe('AdminLayout & Sidebar & TopHeaderBar', () => {
     expect(academicGroup).toHaveAttribute('aria-expanded', 'false')
     expect(attendanceGroup).toHaveAttribute('aria-expanded', 'true')
     const alerts = screen.getByRole('link', { name: 'Cảnh báo' })
-    expect(alerts).toHaveAttribute('href', '/attendance?tab=alerts')
+    expect(alerts).toHaveAttribute('href', '/attendance?semester=HK1&tab=alerts')
     await actor.click(alerts)
     expect(alerts).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { level: 1, name: 'Cảnh báo điểm danh' })).toBeInTheDocument()

@@ -11,20 +11,23 @@ import { SemesterFilter } from '../components/common/SemesterFilter'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { useCsvExport } from '../hooks/useCsvExport'
+import { useSemesterFilter, useSemesterPage } from '../hooks/useSemesterFilter'
+import { semesterSearchParams } from '../lib/semesterFilter'
 import { listClasses, type ClassStatus } from '../services/classService'
 
 export function ClassesPage() {
   const [draft, setDraft] = useState('')
   const [q, setSearch] = useState('')
-  const [page, setPage] = useState(0)
-  const [semester, setSemester] = useState('')
+  const { semesterId, ready, pageScope, filterProps } = useSemesterFilter()
+  const [page, setPage] = useSemesterPage(pageScope)
   const [status, setStatus] = useState<ClassStatus | ''>('')
   const [showCreate, setShowCreate] = useState(false)
   const [message, setMessage] = useState('')
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
   const classes = useQuery({
-    queryKey: ['classes', q, semester, status, page],
-    queryFn: ({ signal }) => listClasses({ q, semester, status, page }, signal),
+    queryKey: ['classes', q, semesterId, status, page],
+    queryFn: ({ signal }) => listClasses({ q, semesterId, status, page }, signal),
+    enabled: ready,
   })
 
   return (
@@ -52,14 +55,7 @@ export function ClassesPage() {
           <button type="submit" className="button secondary">
             <Search size={16} aria-hidden="true" /> Tìm kiếm
           </button>
-          <SemesterFilter
-            semesters={classes.data?.availableSemesters ?? []}
-            value={semester}
-            onChange={value => {
-              setSemester(value)
-              setPage(0)
-            }}
-          />
+          <SemesterFilter {...filterProps} />
           <CustomSelect
             label="Trạng thái"
             value={status}
@@ -77,11 +73,11 @@ export function ClassesPage() {
             <button
               type="button"
               className="button secondary"
-              disabled={exporting}
+              disabled={!ready || exporting}
               onClick={() =>
                 void runExport({
                   url: '/admin/exports/classes',
-                  params: { q, semester, status },
+                  params: { q, semesterId, status },
                   fallbackFileName: 'uniclass-classes.csv',
                 })
               }
@@ -98,7 +94,7 @@ export function ClassesPage() {
           </div>
         </form>
 
-        <QueryState
+        {ready && <QueryState
           loading={classes.isPending}
           error={classes.error}
           retry={() => void classes.refetch()}
@@ -121,7 +117,7 @@ export function ClassesPage() {
                   {classes.data.items.map(course => (
                     <tr key={course.id}>
                       <th scope="row">
-                        <Link to={`/classes/${course.id}`}>
+                        <Link to={{ pathname: `/classes/${course.id}`, search: semesterSearchParams('', semesterId).toString() }}>
                           <b className="font-mono-num">{course.code}</b>
                           <small>{course.name}</small>
                         </Link>
@@ -140,7 +136,7 @@ export function ClassesPage() {
             <p className="notice">Chưa tìm thấy lớp học phù hợp.</p>
           )}
           {classes.data && <Pagination data={classes.data} onPage={setPage} />}
-        </QueryState>
+        </QueryState>}
       </section>
       {showCreate && (
         <ClassForm

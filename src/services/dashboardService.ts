@@ -91,16 +91,15 @@ export interface AttendanceRow {
 }
 
 interface AttendanceFilters {
-  semester: string
+  semesterId?: string
   page: number
   size: number
 }
 
-export function getOverview(semester?: string, signal?: AbortSignal) {
-  const trimmed = semester?.trim()
+export function getOverview(semesterId?: string, signal?: AbortSignal) {
   return request<AdminOverview>({
     url: '/admin/overview',
-    params: trimmed ? { semester: trimmed } : undefined,
+    params: { semesterId },
     signal,
   })
 }
