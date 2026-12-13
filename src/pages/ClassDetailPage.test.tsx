@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -348,11 +348,23 @@ it('giữ hộp thoại sửa lớp đến khi tải lại thành công đúng l
   expect(updateClass).toHaveBeenCalledTimes(1)
 })
 
-it('hủy lượt đọc chi tiết cũ trước khi cập nhật cache bằng dữ liệu đã đối soát', async () => {
+it('giữ chi tiết mới hơn trong cache khi lượt đọc đối soát chậm hơn', async () => {
   const actor = userEvent.setup()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const changed = { ...info, room: 'B306' }
-  vi.mocked(getClassDetail).mockResolvedValueOnce(info).mockResolvedValue(changed)
+  const submitted = { ...info, room: 'B306' }
+  const newer = { ...info, room: 'B307' }
+  const latest = { ...info, room: 'B308' }
+  let finishRecovery!: (data: AdminClassDetail) => void
+  let finishCanonical!: (data: AdminClassDetail) => void
+  let canonicalSignal!: AbortSignal
+  const getDetail = vi.mocked(getClassDetail)
+  getDetail.mockResolvedValueOnce(info)
+    .mockImplementationOnce(() => new Promise(resolve => { finishRecovery = resolve }))
+    .mockResolvedValueOnce(newer)
+    .mockImplementationOnce((_classId, signal) => {
+      canonicalSignal = signal!
+      return new Promise(resolve => { finishCanonical = resolve })
+    })
   vi.mocked(updateClass).mockRejectedValue(new AxiosError('Timeout'))
   vi.spyOn(api, 'request').mockResolvedValue({ data: { success: true, data: [] } })
   renderDetail('/classes/one', client)
@@ -361,25 +373,28 @@ it('hủy lượt đọc chi tiết cũ trước khi cập nhật cache bằng d
   await actor.clear(dialog.getByLabelText('Phòng học'))
   await actor.type(dialog.getByLabelText('Phòng học'), 'B306')
   await actor.click(dialog.getByRole('button', { name: 'Lưu thay đổi' }))
-  const refresh = await dialog.findByRole('button', { name: 'Tải lại dữ liệu' })
+  await actor.click(await dialog.findByRole('button', { name: 'Tải lại dữ liệu' }))
+  await waitFor(() => expect(finishRecovery).toBeDefined())
 
   const detailKey = ['class', 'one']
-  let staleSignal!: AbortSignal
-  let finishStaleRead!: (data: AdminClassDetail) => void
-  const staleRead = client.fetchQuery({
-    queryKey: detailKey,
-    queryFn: ({ signal }) => {
-      staleSignal = signal
-      return new Promise<AdminClassDetail>(resolve => { finishStaleRead = resolve })
-    },
-  }).catch(() => undefined)
+  await act(() => client.refetchQueries({ queryKey: detailKey, exact: true }))
+  expect(client.getQueryData(detailKey)).toEqual(newer)
+  const canonicalUpdatedAt = client.getQueryState(detailKey)?.dataUpdatedAt
 
-  await actor.click(refresh)
-  await screen.findByText('Lớp NT118 đã có cấu hình vừa gửi.')
-  expect(staleSignal.aborted).toBe(true)
-  finishStaleRead(info)
-  await staleRead
-  expect(client.getQueryData(detailKey)).toEqual(changed)
+  let canonicalRead!: Promise<void>
+  act(() => { canonicalRead = client.refetchQueries({ queryKey: detailKey, exact: true }) })
+  await waitFor(() => expect(finishCanonical).toBeDefined())
+  await act(async () => finishRecovery(submitted))
+
+  expect(await dialog.findByText('Lớp NT118 đã có cấu hình vừa gửi.')).toBeVisible()
+  expect(canonicalSignal.aborted).toBe(false)
+  expect(client.getQueryData(detailKey)).toEqual(newer)
+  expect(client.getQueryState(detailKey)?.dataUpdatedAt).toBe(canonicalUpdatedAt)
+  await act(async () => {
+    finishCanonical(latest)
+    await canonicalRead
+  })
+  expect(client.getQueryData(detailKey)).toEqual(latest)
 })
 
 it('đối chiếu danh sách sinh viên của đúng lớp sau khi thao tác thêm mất phản hồi', async () => {

@@ -123,6 +123,7 @@ function renderAttendance(initialEntry = '/attendance') {
       <QueryClientProvider client={client}>
         <AttendancePage />
         <Link to="/attendance?tab=alerts">Mở cảnh báo qua URL</Link>
+        <Link to="/attendance">Mở danh sách phiên qua URL</Link>
         <Link to="/attendance?semester=Khong-co">Mở học kỳ không khớp</Link>
         <LocationSearch />
       </QueryClientProvider>
@@ -443,6 +444,43 @@ it('giữ khóa sau Back khi danh sách tải được nhưng chi tiết phiên 
   await actor.click(reload)
   await screen.findByText('Đã tải lại trạng thái điểm danh.')
   expect(client.getQueryData<AdminAttendanceSessionDetail>(['attendance-session', 'sess-open'])?.status).toBe('CLOSED')
+  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
+})
+
+it('làm mới cả danh sách và thống kê khi đối soát từ tab Cảnh báo', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(new AxiosError('Timeout'))
+  renderAttendance()
+
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
+  const confirm = within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' }))
+  await actor.click(confirm.getByRole('button', { name: 'Xác nhận đóng phiên' }))
+  await confirm.findByRole('button', { name: 'Tải lại trạng thái' })
+  await actor.click(confirm.getByRole('button', { name: 'Hủy' }))
+  await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
+  await screen.findByRole('link', { name: /SE104/ })
+  vi.mocked(getAttendanceSummary).mockClear()
+  vi.mocked(listAttendanceSessions).mockClear()
+  vi.mocked(listAttendanceSessions).mockRejectedValueOnce(new Error('Không tải được danh sách'))
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({ ...openSessionDetail, status: 'CLOSED' })
+
+  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
+  await waitFor(() => expect(listAttendanceSessions).toHaveBeenCalledTimes(1))
+  expect(getAttendanceSummary).toHaveBeenCalledTimes(1)
+  expect(await screen.findByText(/Tải lại trạng thái chưa hoàn tất/)).toBeVisible()
+
+  vi.mocked(listAttendanceSessions).mockResolvedValue({
+    page: 0, size: 20, totalElements: 1, availableSemesters: ['HK1', 'HK2'],
+    items: [{ ...openSession, status: 'CLOSED' }],
+  })
+  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
+  await screen.findByText('Đã tải lại trạng thái điểm danh.')
+
+  vi.mocked(listAttendanceSessions).mockRejectedValue(new Error('Không tải được danh sách'))
+  await actor.click(screen.getByRole('link', { name: 'Mở danh sách phiên qua URL' }))
+  expect(await screen.findByRole('link', { name: 'NT118' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Đóng phiên' })).not.toBeInTheDocument()
   expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
 })
 

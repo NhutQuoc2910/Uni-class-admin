@@ -63,7 +63,7 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
         const notice = verified
           ? `Lớp ${detail.code} đã có cấu hình vừa gửi.`
           : `Đã tải lại lớp ${detail.code}. Cấu hình hiện tại khác với yêu cầu vừa gửi.`
-        return { detail, notice }
+        return { notice }
       }
       const found = await findSubmittedClass(input, signal)
       return {

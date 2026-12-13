@@ -91,7 +91,7 @@ function ClassDetail({ id }: { id: string }) {
         const fresh = await getClassDetail(id, signal)
         if (fresh.id !== id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
         const result = (verified: boolean, notice: string) => ({
-          detail: fresh, notice: verified ? confirmationCopy[input.action].done : notice,
+          notice: verified ? confirmationCopy[input.action].done : notice,
         })
         switch (input.action) {
           case 'archive':
@@ -105,7 +105,7 @@ function ClassDetail({ id }: { id: string }) {
               'Chưa xác nhận được sinh viên đã được gỡ khỏi lớp.')
         }
       } catch (error) {
-        if (input.action === 'delete' && responseStatus(error) === 404) return { detail: null, notice: 'Không còn tìm thấy lớp học.' }
+        if (input.action === 'delete' && responseStatus(error) === 404) return { notice: 'Không còn tìm thấy lớp học.' }
         throw error
       }
     },

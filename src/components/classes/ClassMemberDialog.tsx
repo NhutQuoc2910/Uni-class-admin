@@ -25,7 +25,7 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
       const notice = verified
         ? 'Sinh viên đã có trong lớp.'
         : 'Chưa tìm thấy sinh viên đã chọn trong danh sách lớp vừa tải.'
-      return { detail, notice }
+      return { notice }
     },
   })
   const full = course.memberCount >= course.maxStudents || capacityConflict

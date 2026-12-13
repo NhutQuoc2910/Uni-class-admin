@@ -1,6 +1,6 @@
 import { useIsMutating, useMutation, useMutationState, useQueryClient, type Mutation } from '@tanstack/react-query'
 import { isUncertainWrite } from '../../services/api'
-import { cancelClassWrite, type AdminClassDetail } from '../../services/classService'
+import { cancelClassWrite } from '../../services/classService'
 import { getSession, type AdminSession } from '../../services/session'
 import { refreshClassData } from './refreshClassData'
 
@@ -16,7 +16,6 @@ interface ClassWrite<Input> {
   send: (input: Input, requestId: string) => Promise<unknown>
   verify: (input: Input, signal: AbortSignal) => Promise<{
     notice: string
-    detail?: AdminClassDetail | null
   }>
 }
 
@@ -82,22 +81,17 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
         return { status }
       }
 
-      const { detail, notice } = await client.fetchQuery({
+      const result = await client.fetchQuery({
         queryKey: [...mutationKey, 'verify', entry.mutationId],
         queryFn: ({ signal }) => verify(attempt.input, signal),
         staleTime: 0,
         retry: false,
       })
-      const detailId = detail?.id ?? classId
-      if (detailId && detail !== undefined && getSession() === attempt.sentSession) {
-        const queryKey = ['class', detailId]
-        await client.cancelQueries({ queryKey, exact: true })
-        if (getSession() === attempt.sentSession) {
-          if (detail) client.setQueryData(queryKey, detail)
-          else client.removeQueries({ queryKey, exact: true })
-        }
+      if (getSession() !== attempt.sentSession) return
+      if (classId) {
+        void client.invalidateQueries({ queryKey: ['class', classId], exact: true }, { cancelRefetch: false })
       }
-      return { notice }
+      return result
     },
   })
 

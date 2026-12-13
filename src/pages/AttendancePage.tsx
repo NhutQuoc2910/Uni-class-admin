@@ -191,7 +191,7 @@ export function AttendancePage() {
       if (getSession() !== write.sentSession) return
 
       const results = await Promise.allSettled([
-        ...(ready && activeTab === 'sessions'
+        ...(ready
           ? [summary.refetch({ throwOnError: true }), sessions.refetch({ throwOnError: true })]
           : []),
         client.fetchQuery({
