@@ -55,6 +55,12 @@ export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Đã xảy ra lỗi. Vui lòng thử lại.'
 }
 
+export function responseCode(error: unknown): number | undefined {
+  if (!axios.isAxiosError<{ code?: unknown }>(error)) return undefined
+  const code = error.response?.data?.code
+  return typeof code === 'number' && Number.isFinite(code) ? code : undefined
+}
+
 export function responseStatus(error: unknown) {
   return axios.isAxiosError(error) ? error.response?.status : undefined
 }

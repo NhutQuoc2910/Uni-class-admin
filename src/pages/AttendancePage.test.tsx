@@ -18,6 +18,10 @@ import {
 import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import { AttendancePage } from './AttendancePage'
+import { listSemesters } from '../services/semesterService'
+import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
+
+vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
 
 vi.mock('../services/attendanceService', () => ({
   getAttendanceSummary: vi.fn(),
@@ -119,6 +123,8 @@ function renderAttendance(initialEntry = '/attendance') {
       <QueryClientProvider client={client}>
         <AttendancePage />
         <Link to="/attendance?tab=alerts">Mở cảnh báo qua URL</Link>
+        <Link to="/attendance">Mở danh sách phiên qua URL</Link>
+        <Link to="/attendance?semester=Khong-co">Mở học kỳ không khớp</Link>
         <LocationSearch />
       </QueryClientProvider>
     </MemoryRouter>,
@@ -132,6 +138,7 @@ function LocationSearch() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(listSemesters).mockResolvedValue([semesterFixture(FIRST_SEMESTER_ID, 'HK1'), semesterFixture(SECOND_SEMESTER_ID, 'HK2', '2026-10-01')])
   setSession({
     token: 'local-session',
     user: { id: 'admin', email: 'admin@uniclass.app', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
@@ -196,6 +203,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   setSession(null)
+})
+
+it('mở chi tiết phiên theo ID nhưng khóa đóng phiên và danh sách khi lỗi tải học kỳ', async () => {
+  vi.mocked(listSemesters).mockRejectedValue(new Error('Lỗi danh mục học kỳ'))
+
+  renderAttendance('/attendance?semester=HK1&sessionId=sess-open')
+
+  const drawer = within(await screen.findByRole('dialog'))
+  expect(await drawer.findByText('Nguyễn An')).toBeVisible()
+  expect(drawer.getByRole('button', { name: 'Đóng phiên điểm danh' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeDisabled()
+  expect(getAttendanceSessionDetail).toHaveBeenCalledWith('sess-open', expect.any(AbortSignal))
+  expect(listAttendanceSessions).not.toHaveBeenCalled()
+  expect(getAttendanceSummary).not.toHaveBeenCalled()
+  expect(closeAttendanceSession).not.toHaveBeenCalled()
 })
 
 it('hiển thị bộ lọc và bảng LIVE trong lúc thống kê đang tải', async () => {
@@ -425,6 +447,68 @@ it('giữ khóa sau Back khi danh sách tải được nhưng chi tiết phiên 
   expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
 })
 
+it('làm mới cả danh sách và thống kê khi đối soát từ tab Cảnh báo', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(new AxiosError('Timeout'))
+  renderAttendance()
+
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
+  const confirm = within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' }))
+  await actor.click(confirm.getByRole('button', { name: 'Xác nhận đóng phiên' }))
+  await confirm.findByRole('button', { name: 'Tải lại trạng thái' })
+  await actor.click(confirm.getByRole('button', { name: 'Hủy' }))
+  await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
+  await screen.findByRole('link', { name: /SE104/ })
+  vi.mocked(getAttendanceSummary).mockClear()
+  vi.mocked(listAttendanceSessions).mockClear()
+  vi.mocked(listAttendanceSessions).mockRejectedValueOnce(new Error('Không tải được danh sách'))
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({ ...openSessionDetail, status: 'CLOSED' })
+
+  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
+  await waitFor(() => expect(listAttendanceSessions).toHaveBeenCalledTimes(1))
+  expect(getAttendanceSummary).toHaveBeenCalledTimes(1)
+  expect(await screen.findByText(/Tải lại trạng thái chưa hoàn tất/)).toBeVisible()
+
+  vi.mocked(listAttendanceSessions).mockResolvedValue({
+    page: 0, size: 20, totalElements: 1, availableSemesters: ['HK1', 'HK2'],
+    items: [{ ...openSession, status: 'CLOSED' }],
+  })
+  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
+  await screen.findByText('Đã tải lại trạng thái điểm danh.')
+
+  vi.mocked(listAttendanceSessions).mockRejectedValue(new Error('Không tải được danh sách'))
+  await actor.click(screen.getByRole('link', { name: 'Mở danh sách phiên qua URL' }))
+  expect(await screen.findByRole('link', { name: 'NT118' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Đóng phiên' })).not.toBeInTheDocument()
+  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
+})
+
+it('đối soát phiên cụ thể dù URL học kỳ không khớp danh mục', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(new AxiosError('Timeout'))
+  renderAttendance()
+
+  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
+  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
+  const confirm = within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' }))
+  await actor.click(confirm.getByRole('button', { name: 'Xác nhận đóng phiên' }))
+  await confirm.findByRole('button', { name: 'Tải lại trạng thái' })
+  await actor.click(confirm.getByRole('button', { name: 'Hủy' }))
+  await actor.click(screen.getByRole('link', { name: 'Mở học kỳ không khớp' }))
+  await screen.findByText(/Vui lòng chọn lại học kỳ/)
+  vi.mocked(getAttendanceSummary).mockClear()
+  vi.mocked(listAttendanceSessions).mockClear()
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({ ...openSessionDetail, status: 'CLOSED' })
+
+  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
+  await screen.findByText('Đã tải lại trạng thái điểm danh.')
+  expect(getAttendanceSessionDetail).toHaveBeenCalledExactlyOnceWith('sess-open', expect.any(AbortSignal))
+  expect(getAttendanceSummary).not.toHaveBeenCalled()
+  expect(listAttendanceSessions).not.toHaveBeenCalled()
+  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
+})
+
 it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộp xác nhận sau lỗi 504', async () => {
   const actor = userEvent.setup()
   const timeoutFailure = new AxiosError('Gateway timeout')
@@ -482,21 +566,21 @@ it('hiển thị bộ lọc Học kỳ trong thanh bộ lọc và lọc lại da
   renderAttendance('/attendance?classId=class-1&semester=HK1')
 
   const list = screen.getByRole('region', { name: 'Danh sách phiên điểm danh QR' })
-  expect(within(list).getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('HK1')
+  await waitFor(() => expect(within(list).getByRole('combobox', { name: 'Học kỳ' })).toHaveTextContent('HK1'))
 
   await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
   await actor.click(screen.getByRole('option', { name: 'HK2' }))
 
   await waitFor(() => {
-    expect(getAttendanceSummary).toHaveBeenCalledWith('HK2', expect.any(AbortSignal))
+    expect(getAttendanceSummary).toHaveBeenCalledWith(SECOND_SEMESTER_ID, expect.any(AbortSignal))
     expect(listAttendanceSessions).toHaveBeenCalledWith(
-      expect.objectContaining({ semester: 'HK2', classId: 'class-1' }),
+      expect.objectContaining({ semesterId: SECOND_SEMESTER_ID, classId: 'class-1' }),
       expect.any(AbortSignal),
     )
   })
 })
 
-it('lấy học kỳ từ danh sách cảnh báo nếu thống kê không tải được', async () => {
+it('dùng danh mục học kỳ để lọc và xuất CSV cảnh báo lớp', async () => {
   const actor = userEvent.setup()
   vi.mocked(getAttendanceSummary).mockRejectedValue(new Error('Không tải được thống kê'))
   renderAttendance('/attendance?tab=alerts')
@@ -505,9 +589,14 @@ it('lấy học kỳ từ danh sách cảnh báo nếu thống kê không tải 
   await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
   await actor.click(screen.getByRole('option', { name: 'HK2' }))
   await waitFor(() => expect(listClassAbsenceAlerts).toHaveBeenCalledWith(
-    expect.objectContaining({ semester: 'HK2' }),
+    expect.objectContaining({ semesterId: SECOND_SEMESTER_ID }),
     expect.any(AbortSignal),
   ))
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/attendance-alerts-classes',
+    params: { semesterId: SECOND_SEMESTER_ID },
+  }))
 })
 
 it('xóa lọc lớp trong cảnh báo sinh viên và giữ góc xem trên URL', async () => {
@@ -520,4 +609,37 @@ it('xóa lọc lớp trong cảnh báo sinh viên và giữ góc xem trên URL',
   const params = new URLSearchParams(screen.getByTestId('attendance-search').textContent ?? '')
   expect(params.has('classId')).toBe(false)
   expect(params.get('view')).toBe('students')
+})
+
+
+it('đặt lại trang và ẩn dữ liệu học kỳ trước trong lúc kỳ mới đang tải', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(listAttendanceSessions).mockImplementation(filters => {
+    if (filters.semesterId === SECOND_SEMESTER_ID) return new Promise(() => {})
+    return Promise.resolve({
+      page: filters.page ?? 0,
+      size: 20,
+      totalElements: 40,
+      availableSemesters: [],
+      items: [openSession],
+    })
+  })
+  renderAttendance(`/attendance?semesterId=${FIRST_SEMESTER_ID}`)
+
+  await actor.click(await screen.findByRole('button', { name: 'Trang sau' }))
+  expect(await screen.findByText('Trang 2 / 2')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'NT118' })).toBeInTheDocument()
+  await actor.click(screen.getByRole('combobox', { name: 'Học kỳ' }))
+  await actor.click(screen.getByRole('option', { name: 'HK2' }))
+
+  await waitFor(() => expect(listAttendanceSessions).toHaveBeenLastCalledWith(
+    expect.objectContaining({ semesterId: SECOND_SEMESTER_ID, page: 0 }),
+    expect.any(AbortSignal),
+  ))
+  expect(screen.queryByRole('link', { name: 'NT118' })).not.toBeInTheDocument()
+  await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
+  expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/admin/exports/attendance-sessions',
+    params: expect.objectContaining({ semesterId: SECOND_SEMESTER_ID }),
+  }))
 })

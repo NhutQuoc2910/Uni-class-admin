@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { semesterSearchParams } from '../../lib/semesterFilter'
 import type { LowAttendanceClassSummary } from '../../services/dashboardService'
 
 const number = new Intl.NumberFormat('vi-VN')
@@ -7,9 +8,11 @@ const number = new Intl.NumberFormat('vi-VN')
 export function LowAttendanceAlertCard({
   totalCount,
   classes,
+  semesterId,
 }: {
   totalCount: number
   classes: LowAttendanceClassSummary[]
+  semesterId?: string
 }) {
   return (
     <article className="bento-card p-5 flex flex-col justify-between gap-4 overflow-hidden min-w-0">
@@ -69,7 +72,7 @@ export function LowAttendanceAlertCard({
         )}
       </div>
 
-      <Link to="/attendance?tab=alerts" className="button secondary small w-full justify-center">
+      <Link to={{ pathname: '/attendance', search: semesterSearchParams('tab=alerts', semesterId).toString() }} className="button secondary small w-full justify-center">
         Xem danh sách cảnh báo
       </Link>
     </article>

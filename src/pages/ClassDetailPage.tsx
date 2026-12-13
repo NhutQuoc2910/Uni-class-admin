@@ -1,15 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArrowLeft, BookOpen, CalendarClock, ClipboardList, RotateCcw, UsersRound } from 'lucide-react'
+import { useMutationState, useQuery } from '@tanstack/react-query'
+import { Archive, ArrowLeft, BookOpen, CalendarClock, ClipboardList, Pencil, RotateCcw, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { semesterSearchParams } from '../lib/semesterFilter'
+import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
+import { ClassForm } from '../components/classes/ClassForm'
+import { ClassMemberDialog } from '../components/classes/ClassMemberDialog'
+import { classFormWrite, isUnresolvedClassWrite, useClassWrite } from '../components/classes/useClassWrite'
 import { ConfirmAction } from '../components/common/ConfirmAction'
 import { QueryState } from '../components/common/QueryState'
 import { ClassDetailSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { Tabs } from '../components/common/Tabs'
-import { errorMessage, isUncertainWrite, responseStatus } from '../services/api'
-import { archiveClass, getClassDetail, restoreClass } from '../services/classService'
-import { getSession, type AdminSession } from '../services/session'
+import { errorMessage, responseStatus } from '../services/api'
+import { archiveClass, deleteClass, getClassDetail, removeClassMember, restoreClass, type AdminClassMember } from '../services/classService'
 
 const number = new Intl.NumberFormat('vi-VN')
 const DAY_NAMES: Record<number, string> = {
@@ -23,10 +27,16 @@ const DAY_NAMES: Record<number, string> = {
 }
 
 type DetailTab = 'overview' | 'members' | 'schedules'
-type LifecycleAction = 'archive' | 'restore'
-interface LifecycleMutationInput {
-  action: LifecycleAction
-  sentSession: AdminSession | null
+type ClassDetailForm = typeof classFormWrite[keyof typeof classFormWrite]
+type Confirmation =
+  | { action: 'archive' | 'restore' | 'delete' }
+  | { action: 'remove'; member: AdminClassMember }
+
+const confirmationCopy = {
+  archive: { title: 'Lưu trữ lớp', label: 'Xác nhận lưu trữ', done: 'Đã lưu trữ lớp học.' },
+  restore: { title: 'Khôi phục lớp', label: 'Xác nhận khôi phục', done: 'Đã khôi phục lớp học.' },
+  delete: { title: 'Xóa lớp', label: 'Xác nhận xóa lớp', done: '' },
+  remove: { title: 'Xóa khỏi lớp', label: 'Xác nhận gỡ sinh viên', done: 'Đã gỡ sinh viên khỏi lớp.' },
 }
 
 function formatTimeShort(raw: string): string {
@@ -48,53 +58,122 @@ function formatDate(iso?: string | null): string {
 
 export function ClassDetailPage() {
   const { id = '' } = useParams()
+  return <ClassDetail key={id} id={id} />
+}
+
+function ClassDetail({ id }: { id: string }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('overview')
-  const [confirmMode, setConfirmMode] = useState<LifecycleAction | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [form, setForm] = useState<ClassDetailForm | null>(null)
   const [message, setMessage] = useState('')
-  const client = useQueryClient()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const semesterId = params.get('semesterId') ?? undefined
+  const classesLink = { pathname: '/classes', search: semesterSearchParams('', semesterId).toString() }
 
   const detail = useQuery({
     queryKey: ['class', id],
     queryFn: ({ signal }) => getClassDetail(id, signal),
   })
 
-  const lifecycle = useMutation({
-    mutationFn: ({ action }: LifecycleMutationInput) => (action === 'archive' ? archiveClass(id) : restoreClass(id)),
-    onError: error => {
-      if (isUncertainWrite(error)) {
-        void client.invalidateQueries({ queryKey: ['class', id], refetchType: 'none' })
-        void client.invalidateQueries({ queryKey: ['classes'], refetchType: 'none' })
-        void client.invalidateQueries({ queryKey: ['overview'], refetchType: 'none' })
-        void client.invalidateQueries({ queryKey: ['attendance'], refetchType: 'none' })
+  const unresolvedForm = useMutationState({
+    filters: {
+      predicate: entry => {
+        const [kind, classId] = entry.options.mutationKey ?? []
+        return classId === id && (kind === classFormWrite.edit || kind === classFormWrite.addMember)
+          && isUnresolvedClassWrite(entry)
+      },
+    },
+    select: entry => entry.options.mutationKey?.[0],
+  }).at(-1)
+
+  const change = useClassWrite<Confirmation>({
+    mutationKey: ['class-lifecycle', id],
+    classId: id,
+    send: (input, requestId) => {
+      switch (input.action) {
+        case 'archive': return archiveClass(id, requestId)
+        case 'restore': return restoreClass(id, requestId)
+        case 'delete': return deleteClass(id, requestId)
+        case 'remove': return removeClassMember(id, input.member.studentId, requestId)
       }
     },
-    onSuccess: async (_result, variables) => {
-      if (!variables.sentSession || getSession() !== variables.sentSession) {
-        return
+    verify: async (input, signal) => {
+      try {
+        const fresh = await getClassDetail(id, signal)
+        if (fresh.id !== id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
+        switch (input.action) {
+          case 'archive':
+            return { notice: fresh.status === 'ARCHIVED'
+              ? 'Lớp hiện ở trạng thái lưu trữ. Chưa xác nhận được kết quả lưu trữ.'
+              : 'Lớp vẫn đang hoạt động. Chưa xác nhận được kết quả lưu trữ.' }
+          case 'restore':
+            return { notice: fresh.status === 'ACTIVE'
+              ? 'Lớp đang hoạt động. Chưa xác nhận được kết quả khôi phục.'
+              : 'Lớp vẫn đang lưu trữ. Chưa xác nhận được kết quả khôi phục.' }
+          case 'delete':
+            return { notice: 'Lớp vẫn xuất hiện. Chưa xác nhận được kết quả xóa.' }
+          case 'remove': {
+            const absent = Array.isArray(fresh.members) && !fresh.members.some(member => member.studentId === input.member.studentId)
+            return { notice: absent ? confirmationCopy.remove.done : 'Chưa xác nhận được sinh viên đã được gỡ khỏi lớp.' }
+          }
+        }
+      } catch (error) {
+        if (input.action === 'delete' && responseStatus(error) === 404) return { notice: 'Không còn tìm thấy lớp học.' }
+        throw error
       }
-      setConfirmMode(null)
-      setMessage(variables.action === 'archive' ? 'Đã lưu trữ lớp học.' : 'Đã khôi phục lớp học.')
-      await Promise.all(['class', 'classes', 'overview', 'attendance'].map(key =>
-        client.invalidateQueries({ queryKey: [key] }),
-      ))
     },
   })
 
   const course = detail.data
-  const uncertain = lifecycle.isError && isUncertainWrite(lifecycle.error)
-  const lifecycleError = responseStatus(lifecycle.error) === 409
+  const visibleForm = unresolvedForm ?? (course?.status === 'ACTIVE' && !detail.isError ? form : null)
+  const reportSemesterId = semesterId ? course?.semesterId ?? semesterId : undefined
+  const { uncertain, recoveryPending } = change
+  const confirmationError = confirmation?.action === 'archive' && responseStatus(change.error) === 409
     ? 'Vui lòng nhờ giảng viên chốt phiên điểm danh đang mở trước khi lưu trữ lớp.'
-    : lifecycle.isError
-      ? errorMessage(lifecycle.error)
+    : change.error
+      ? errorMessage(change.error)
       : ''
+  const recoveryMessage = change.recoveryError ? errorMessage(change.recoveryError) : change.recoveryNotice
+  const disabled = uncertain || change.pending || recoveryPending || detail.isFetching || Boolean(unresolvedForm)
 
-  async function refreshStatus() {
-    const result = await detail.refetch()
-    if (result.isSuccess) {
-      lifecycle.reset()
-      setConfirmMode(null)
-      setMessage('Đã tải lại trạng thái lớp.')
-    }
+  function finishChange(action: Confirmation['action'], notice: string) {
+    setConfirmation(null)
+    if (action === 'delete') void navigate(classesLink, { replace: true })
+    else setMessage(notice)
+  }
+
+  function refreshStatus() {
+    if (uncertain) change.recover()
+    else void detail.refetch()
+  }
+
+  function cancelChange() {
+    const action = change.unresolvedInput?.action
+    if (!action) return
+    change.cancel(status => {
+      if (status === 'APPLIED') finishChange(action, confirmationCopy[action].done)
+      else {
+        setConfirmation(null)
+        setMessage('Đã hủy yêu cầu trước đó.')
+      }
+    })
+  }
+
+  function openConfirmation(next: Confirmation) {
+    change.reset()
+    setMessage('')
+    setConfirmation(next)
+  }
+
+  function showForm(next: ClassDetailForm) {
+    setMessage('')
+    setForm(next)
+  }
+
+  function handleFormResult(notice: string) {
+    setForm(null)
+    setMessage(notice)
   }
 
   const members = course?.members ?? []
@@ -102,21 +181,24 @@ export function ClassDetailPage() {
 
   return (
     <div className="page-stack">
-      <Link className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] w-fit" to="/classes">
+      <Link className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] w-fit" to={classesLink}>
         <ArrowLeft size={16} aria-hidden="true" />
         Danh sách lớp học
       </Link>
 
-      {uncertain && !confirmMode && (
+      {uncertain && (!confirmation || detail.isError) && (
         <div className="bento-card notice" role="alert">
-          <p>Hãy tải lại trạng thái trước khi thao tác vòng đời lớp học.</p>
+          <p>{recoveryMessage ?? 'Hãy tải lại trạng thái trước khi thực hiện thao tác khác với lớp học.'}</p>
           <button
             type="button"
             className="button secondary"
-            disabled={detail.isFetching}
-            onClick={() => void refreshStatus()}
+            disabled={recoveryPending}
+            onClick={refreshStatus}
           >
             Tải lại trạng thái
+          </button>
+          <button type="button" className="button primary" disabled={recoveryPending} onClick={cancelChange}>
+            Hủy yêu cầu chưa xác nhận
           </button>
         </div>
       )}
@@ -124,7 +206,7 @@ export function ClassDetailPage() {
       <QueryState
         loading={detail.isPending}
         error={detail.error}
-        retry={() => void detail.refetch()}
+        retry={refreshStatus}
         skeleton={<ClassDetailSkeleton />}
       >
         {course && (
@@ -136,6 +218,7 @@ export function ClassDetailPage() {
                     {course.code}
                   </span>
                   <StatusBadge status={course.status} />
+                  <ClassEnrollmentBadge visibility={course.effectiveVisibility} />
                 </div>
                 <h2 className="text-xl font-extrabold tracking-tight mt-1">{course.name}</h2>
                 <p className="text-sm text-[var(--text-secondary)]">
@@ -145,36 +228,33 @@ export function ClassDetailPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Link className="button secondary" to={`/attendance?classId=${course.id}`}>
+                <Link className="button secondary" to={{ pathname: '/attendance', search: semesterSearchParams(`classId=${course.id}`, reportSemesterId).toString() }}>
                   Điểm danh QR của lớp
                 </Link>
                 {course.status === 'ACTIVE' ? (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={uncertain || lifecycle.isPending || detail.isFetching}
-                    onClick={() => {
-                      lifecycle.reset()
-                      setMessage('')
-                      setConfirmMode('archive')
-                    }}
-                  >
-                    <Archive size={16} aria-hidden="true" /> Lưu trữ lớp
-                  </button>
+                  <>
+                    <button type="button" className="button primary" disabled={disabled} onClick={() => showForm(classFormWrite.edit)}>
+                      <Pencil size={16} aria-hidden="true" /> Chỉnh sửa lớp
+                    </button>
+                    <button type="button" className="button secondary" disabled={disabled}
+                      onClick={() => openConfirmation({ action: 'archive' })}>
+                      <Archive size={16} aria-hidden="true" /> Lưu trữ lớp
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
                     className="button primary"
-                    disabled={uncertain || lifecycle.isPending || detail.isFetching}
-                    onClick={() => {
-                      lifecycle.reset()
-                      setMessage('')
-                      setConfirmMode('restore')
-                    }}
+                    disabled={disabled}
+                    onClick={() => openConfirmation({ action: 'restore' })}
                   >
                     <RotateCcw size={16} aria-hidden="true" /> Khôi phục lớp
                   </button>
                 )}
+                <button type="button" className="button danger" disabled={disabled}
+                  onClick={() => openConfirmation({ action: 'delete' })}>
+                  <Trash2 size={16} aria-hidden="true" /> Xóa lớp
+                </button>
               </div>
             </header>
 
@@ -208,9 +288,9 @@ export function ClassDetailPage() {
                         </dd>
                       </div>
                       <div className="bento-inset p-3">
-                        <dt className="text-xs text-[var(--text-secondary)]">Thành viên</dt>
+                        <dt className="text-xs text-[var(--text-secondary)]">Sĩ số</dt>
                         <dd className="font-mono-num mt-1 font-bold text-[var(--text-primary)]">
-                          {number.format(course.memberCount)}
+                          {number.format(course.memberCount)}/{course.maxStudents ? number.format(course.maxStudents) : '—'}
                         </dd>
                       </div>
                       <div className="bento-inset p-3">
@@ -264,6 +344,14 @@ export function ClassDetailPage() {
 
               {activeTab === 'members' && (
                 <section className="bento-card overflow-hidden" aria-label="Danh sách thành viên">
+                  <div className="section-heading flex-wrap gap-2">
+                    <h3>Danh sách sinh viên</h3>
+                    {course.status === 'ACTIVE' && (
+                      <button type="button" className="button primary small" disabled={disabled} onClick={() => showForm(classFormWrite.addMember)}>
+                        <UserPlus size={16} aria-hidden="true" /> Thêm sinh viên
+                      </button>
+                    )}
+                  </div>
                   {members.length === 0 ? (
                     <p className="notice">Lớp học chưa có sinh viên tham gia.</p>
                   ) : (
@@ -276,6 +364,7 @@ export function ClassDetailPage() {
                             <th scope="col">Ngày tham gia</th>
                             <th scope="col">Có mặt</th>
                             <th scope="col">Tỷ lệ vắng</th>
+                            {course.status === 'ACTIVE' && <th scope="col">Thao tác</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -304,6 +393,15 @@ export function ClassDetailPage() {
                                     )}
                                   </div>
                                 </td>
+                                {course.status === 'ACTIVE' && (
+                                  <td className="cell-nowrap">
+                                    <button type="button" className="button secondary small" disabled={disabled}
+                                      aria-label={`Xóa khỏi lớp: ${member.fullName}`}
+                                      onClick={() => openConfirmation({ action: 'remove', member })}>
+                                      Xóa khỏi lớp
+                                    </button>
+                                  </td>
+                                )}
                               </tr>
                             )
                           })}
@@ -325,7 +423,7 @@ export function ClassDetailPage() {
                           <div className="font-mono-num text-xl font-extrabold">{number.format(course.assignmentCount ?? 0)}</div>
                         </div>
                       </div>
-                      <Link className="button secondary small" to={`/academics?tab=assignments&classId=${course.id}`}>
+                      <Link className="button secondary small" to={{ pathname: '/academics', search: semesterSearchParams(`tab=assignments&classId=${course.id}`, reportSemesterId).toString() }}>
                         Bài tập của lớp
                       </Link>
                     </article>
@@ -337,7 +435,7 @@ export function ClassDetailPage() {
                           <div className="font-mono-num text-xl font-extrabold">{number.format(course.materialCount ?? 0)}</div>
                         </div>
                       </div>
-                      <Link className="button secondary small" to={`/academics?tab=materials&classId=${course.id}`}>
+                      <Link className="button secondary small" to={{ pathname: '/academics', search: semesterSearchParams(`tab=materials&classId=${course.id}`, reportSemesterId).toString() }}>
                         Học liệu của lớp
                       </Link>
                     </article>
@@ -392,27 +490,39 @@ export function ClassDetailPage() {
               )}
             </Tabs>
 
-            {confirmMode && (
+            {confirmation && (
               <ConfirmAction
-                title={confirmMode === 'archive' ? 'Lưu trữ lớp' : 'Khôi phục lớp'}
-                confirmLabel={confirmMode === 'archive' ? 'Xác nhận lưu trữ' : 'Xác nhận khôi phục'}
-                error={lifecycleError}
+                title={confirmationCopy[confirmation.action].title}
+                confirmLabel={confirmationCopy[confirmation.action].label}
+                error={confirmationError}
+                recoveryMessage={recoveryMessage}
                 uncertain={uncertain}
-                pending={lifecycle.isPending || (uncertain && detail.isFetching)}
-                onConfirm={() => lifecycle.mutate({ action: confirmMode, sentSession: getSession() })}
-                onDismiss={() => setConfirmMode(null)}
-                onRefresh={() => void refreshStatus()}
+                pending={change.pending || recoveryPending}
+                onConfirm={() => change.submit(confirmation, () => {
+                  finishChange(confirmation.action, confirmationCopy[confirmation.action].done)
+                })}
+                onDismiss={() => setConfirmation(null)}
+                onRefresh={refreshStatus}
+                onCancelRequest={cancelChange}
               >
-                {confirmMode === 'archive' ? (
-                  <>Lưu trữ lớp <strong>{course.code}</strong> và giữ lịch sử lớp học?</>
-                ) : (
-                  <>Khôi phục lớp <strong>{course.code}</strong> về trạng thái đang hoạt động?</>
-                )}
+                {confirmation.action === 'archive' && <>Lưu trữ lớp <strong>{course.code}</strong> và giữ lịch sử lớp học?</>}
+                {confirmation.action === 'restore' && <>Khôi phục lớp <strong>{course.code}</strong> về trạng thái đang hoạt động?</>}
+                {confirmation.action === 'delete' && <>Xóa vĩnh viễn lớp <strong>{course.code}</strong>?</>}
+                {confirmation.action === 'remove' && <>Gỡ <strong>{confirmation.member.fullName}</strong> khỏi lớp <strong>{course.code}</strong>?</>}
               </ConfirmAction>
             )}
           </>
         )}
       </QueryState>
+
+      {course && visibleForm === classFormWrite.edit && (
+        <ClassForm course={course} onDismiss={() => setForm(null)}
+          onSaved={() => handleFormResult('Đã cập nhật lớp học.')} onResolved={handleFormResult} />
+      )}
+      {course && visibleForm === classFormWrite.addMember && (
+        <ClassMemberDialog course={course} onDismiss={() => setForm(null)}
+          onAdded={() => handleFormResult('Đã thêm sinh viên vào lớp.')} onResolved={handleFormResult} />
+      )}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { School, UsersRound } from 'lucide-react'
-import { useState } from 'react'
 import { QueryState } from '../components/common/QueryState'
+import { SemesterFilter } from '../components/common/SemesterFilter'
 import { DashboardSkeleton } from '../components/common/Skeleton'
 import { AttendanceAnalyticsCard } from '../components/dashboard/AttendanceAnalyticsCard'
 import { KpiSparkCard } from '../components/dashboard/KpiSparkCard'
@@ -10,30 +10,29 @@ import { RecentSessionsCard } from '../components/dashboard/RecentSessionsCard'
 import { ScheduleHeatmapCard } from '../components/dashboard/ScheduleHeatmapCard'
 import { SemiCircleGaugeCard } from '../components/dashboard/SemiCircleGaugeCard'
 import { SubmissionGradingCard } from '../components/dashboard/SubmissionGradingCard'
+import { useSemesterFilter, useSemesterPage } from '../hooks/useSemesterFilter'
 import { getAttendanceByClass, getOverview } from '../services/dashboardService'
 
 export function DashboardPage() {
-  const [semester, setSemester] = useState('')
-  const [page, setPage] = useState(0)
+  const { semesterId, ready, pageScope, filterProps } = useSemesterFilter()
+  const [page, setPage] = useSemesterPage(pageScope)
 
   const overview = useQuery({
-    queryKey: ['overview', semester],
-    queryFn: ({ signal }) => getOverview(semester || undefined, signal),
+    queryKey: ['overview', semesterId],
+    queryFn: ({ signal }) => getOverview(semesterId, signal),
+    enabled: ready,
   })
 
   const attendance = useQuery({
-    queryKey: ['attendance', semester, page],
-    queryFn: ({ signal }) => getAttendanceByClass({ semester, page, size: 10 }, signal),
+    queryKey: ['attendance', semesterId, page],
+    queryFn: ({ signal }) => getAttendanceByClass({ semesterId, page, size: 10 }, signal),
+    enabled: ready,
   })
-
-  function handleSemesterChange(nextSemester: string) {
-    setSemester(nextSemester)
-    setPage(0)
-  }
 
   return (
     <div className="page-stack">
-      <QueryState
+      <div className="bento-card filters"><SemesterFilter {...filterProps} /></div>
+      {ready && <QueryState
         loading={overview.isPending}
         error={overview.error}
         retry={() => void overview.refetch()}
@@ -78,8 +77,6 @@ export function DashboardPage() {
             <div className="bento-mid-grid">
               <AttendanceAnalyticsCard
                 trend={overview.data.attendanceTrend}
-                semester={semester}
-                onSemesterChange={handleSemesterChange}
                 attendanceData={attendance.data}
                 attendanceLoading={attendance.isPending}
                 attendanceError={attendance.error}
@@ -104,16 +101,17 @@ export function DashboardPage() {
                 directGradedCount={overview.data.directGradedCount}
               />
 
-              <RecentSessionsCard sessions={overview.data.recentSessions} />
+              <RecentSessionsCard sessions={overview.data.recentSessions} semesterId={semesterId} />
 
               <LowAttendanceAlertCard
                 totalCount={overview.data.lowAttendanceClassCount}
                 classes={overview.data.lowAttendanceClasses}
+                semesterId={semesterId}
               />
             </div>
           </>
         )}
-      </QueryState>
+      </QueryState>}
     </div>
   )
 }

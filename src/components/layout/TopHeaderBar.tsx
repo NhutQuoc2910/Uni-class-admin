@@ -23,6 +23,9 @@ function resolveHeaderMeta(pathname: string, search: string): HeaderMeta {
       subtitle: 'Tra cứu hồ sơ sinh viên, giảng viên và trạng thái truy cập.',
     }
   }
+  if (pathname === '/semesters') {
+    return { title: 'Quản lý học kỳ', subtitle: 'Thiết lập thời gian học, đăng ký và lưu trữ.' }
+  }
   if (/^\/classes\/[^/]+$/.test(pathname)) {
     return {
       title: 'Chi tiết lớp học',

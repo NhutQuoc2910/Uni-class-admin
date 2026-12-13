@@ -1,5 +1,6 @@
 import { QrCode } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { semesterSearchParams } from '../../lib/semesterFilter'
 import type { RecentSessionSummary } from '../../services/dashboardService'
 
 const number = new Intl.NumberFormat('vi-VN')
@@ -17,7 +18,7 @@ function formatTime(iso: string): string {
   }
 }
 
-export function RecentSessionsCard({ sessions }: { sessions: RecentSessionSummary[] }) {
+export function RecentSessionsCard({ sessions, semesterId }: { sessions: RecentSessionSummary[]; semesterId?: string }) {
   return (
     <article className="bento-card p-5 flex flex-col justify-between gap-4 overflow-hidden min-w-0">
       <div className="grid gap-4 min-w-0">
@@ -71,7 +72,7 @@ export function RecentSessionsCard({ sessions }: { sessions: RecentSessionSummar
         )}
       </div>
 
-      <Link to="/attendance" className="button secondary small w-full justify-center">
+      <Link to={{ pathname: '/attendance', search: semesterSearchParams('', semesterId).toString() }} className="button secondary small w-full justify-center">
         Xem tất cả phiên QR
       </Link>
     </article>

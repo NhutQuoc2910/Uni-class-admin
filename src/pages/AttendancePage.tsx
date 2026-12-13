@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, Search, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -13,6 +13,7 @@ import { TableSkeleton } from '../components/common/Skeleton'
 import { readAdminView } from '../components/layout/adminNavigation'
 import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
+import { useSemesterFilter, useSemesterPage } from '../hooks/useSemesterFilter'
 import { errorMessage, isUncertainWrite } from '../services/api'
 import {
   closeAttendanceSession,
@@ -56,7 +57,7 @@ export function AttendancePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = readAdminView(searchParams, 'sessions', 'alerts')
   const classIdFilter = searchParams.get('classId') ?? ''
-  const semester = searchParams.get('semester') ?? ''
+  const { semesterId, ready, pageScope, filterProps } = useSemesterFilter()
   const alertView = searchParams.get('view')
   const alertMode: AlertMode = alertView === 'students' || alertView === 'classes'
     ? alertView
@@ -64,11 +65,11 @@ export function AttendancePage() {
   const [draft, setDraft] = useState('')
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState<SessionStatus | ''>('')
-  const [page, setPage] = useState(0)
-  const [classAlertPage, setClassAlertPage] = useState(0)
+  const [page, setPage] = useSemesterPage(pageScope)
+  const [classAlertPage, setClassAlertPage] = useSemesterPage(pageScope)
   const [studentDraft, setStudentDraft] = useState('')
   const [studentQuery, setStudentQuery] = useState('')
-  const [studentAlertPage, setStudentAlertPage] = useState(0)
+  const [studentAlertPage, setStudentAlertPage] = useSemesterPage(pageScope)
 
   const [drawerSessionId, setDrawerSessionId] = useDetailParam('sessionId', activeTab === 'sessions')
   const [confirmTarget, setConfirmTarget] = useState<AdminAttendanceSessionItem | null>(null)
@@ -80,24 +81,27 @@ export function AttendancePage() {
   const currentSession = useSession()
   const client = useQueryClient()
 
+  function keepSemesterData<T>(data: T | undefined, previous?: { queryKey: readonly unknown[] }) {
+    return previous?.queryKey[1] === semesterId ? data : undefined
+  }
+
   const summary = useQuery({
-    queryKey: ['attendance-summary', semester],
-    queryFn: ({ signal }) => getAttendanceSummary(semester, signal),
-    placeholderData: keepPreviousData,
-    enabled: activeTab === 'sessions',
+    queryKey: ['attendance-summary', semesterId],
+    queryFn: ({ signal }) => getAttendanceSummary(semesterId, signal),
+    enabled: ready && activeTab === 'sessions',
     refetchInterval: classIdFilter ? false : LIVE_POLL_MS,
     refetchIntervalInBackground: false,
   })
 
   const sessions = useQuery({
-    queryKey: ['attendance-sessions', q, semester, classIdFilter, statusFilter, page],
+    queryKey: ['attendance-sessions', semesterId, q, classIdFilter, statusFilter, page],
     queryFn: ({ signal }) =>
       listAttendanceSessions(
-        { q, semester, classId: classIdFilter || undefined, status: statusFilter, page, size: 20 },
+        { q, semesterId, classId: classIdFilter || undefined, status: statusFilter, page, size: 20 },
         signal,
       ),
-    placeholderData: keepPreviousData,
-    enabled: activeTab === 'sessions',
+    placeholderData: keepSemesterData,
+    enabled: ready && activeTab === 'sessions',
     refetchInterval: statusFilter === 'CLOSED' ? false : LIVE_POLL_MS,
     refetchIntervalInBackground: false,
   })
@@ -111,21 +115,21 @@ export function AttendancePage() {
   })
 
   const classAlerts = useQuery({
-    queryKey: ['attendance-alerts', 'classes', semester, classAlertPage],
-    queryFn: ({ signal }) => listClassAbsenceAlerts({ semester, page: classAlertPage, size: 20 }, signal),
-    placeholderData: keepPreviousData,
-    enabled: activeTab === 'alerts' && alertMode === 'classes',
+    queryKey: ['attendance-alerts', semesterId, 'classes', classAlertPage],
+    queryFn: ({ signal }) => listClassAbsenceAlerts({ semesterId, page: classAlertPage, size: 20 }, signal),
+    placeholderData: keepSemesterData,
+    enabled: ready && activeTab === 'alerts' && alertMode === 'classes',
   })
 
   const studentAlerts = useQuery({
-    queryKey: ['attendance-alerts', 'students', studentQuery, semester, classIdFilter, studentAlertPage],
+    queryKey: ['attendance-alerts', semesterId, 'students', studentQuery, classIdFilter, studentAlertPage],
     queryFn: ({ signal }) =>
       listStudentAbsenceAlerts(
-        { q: studentQuery, semester, classId: classIdFilter || undefined, page: studentAlertPage, size: 20 },
+        { q: studentQuery, semesterId, classId: classIdFilter || undefined, page: studentAlertPage, size: 20 },
         signal,
       ),
-    placeholderData: keepPreviousData,
-    enabled: activeTab === 'alerts' && alertMode === 'students',
+    placeholderData: keepSemesterData,
+    enabled: ready && activeTab === 'alerts' && alertMode === 'students',
   })
 
   const closeMutation = useMutation({
@@ -172,7 +176,8 @@ export function AttendancePage() {
   const uncertain = closeMutation.isError && isUncertainWrite(closeMutation.error) &&
     !!write?.sentSession && write.sentSession === currentSession
 
-  const actionLocked = uncertain || closeMutation.isPending || manualRefreshing
+  const actionLocked = !ready || uncertain || closeMutation.isPending || manualRefreshing
+  const visibleConfirmTarget = ready || uncertain || closeMutation.isPending ? confirmTarget : null
 
   async function refreshStatus() {
     if (!uncertain || !write || getSession() !== write.sentSession || manualRefreshing) return
@@ -186,8 +191,9 @@ export function AttendancePage() {
       if (getSession() !== write.sentSession) return
 
       const results = await Promise.allSettled([
-        summary.refetch({ throwOnError: true }),
-        sessions.refetch({ throwOnError: true }),
+        ...(ready
+          ? [summary.refetch({ throwOnError: true }), sessions.refetch({ throwOnError: true })]
+          : []),
         client.fetchQuery({
           queryKey,
           staleTime: 0,
@@ -219,16 +225,6 @@ export function AttendancePage() {
     setConfirmTarget(session)
   }
 
-  function changeSemester(value: string) {
-    const next = new URLSearchParams(searchParams)
-    if (value) next.set('semester', value)
-    else next.delete('semester')
-    setSearchParams(next, { replace: true })
-    setPage(0)
-    setClassAlertPage(0)
-    setStudentAlertPage(0)
-  }
-
   function clearClassFilter() {
     const next = new URLSearchParams(searchParams)
     next.delete('classId')
@@ -244,14 +240,7 @@ export function AttendancePage() {
   const studentAlertRows = studentAlerts.data?.items ?? []
 
   const alertList = alertMode === 'classes' ? classAlerts : studentAlerts
-  const activeList = activeTab === 'sessions' ? sessions : alertList
-  const semesterFilter = (
-    <SemesterFilter
-      semesters={activeList.data?.availableSemesters ?? summaryData?.availableSemesters ?? []}
-      value={semester}
-      onChange={changeSemester}
-    />
-  )
+  const semesterFilter = <SemesterFilter {...filterProps} />
 
   return (
     <div className="page-stack">
@@ -328,13 +317,13 @@ export function AttendancePage() {
             <button
               type="button"
               className="button secondary module-export"
-              disabled={exporting}
+              disabled={!ready || exporting}
               onClick={() =>
                 void runExport({
                   url: '/admin/exports/attendance-sessions',
                   params: {
                     q,
-                    semester,
+                    semesterId,
                     classId: classIdFilter || undefined,
                     status: statusFilter,
                   },
@@ -347,7 +336,7 @@ export function AttendancePage() {
             </button>
             {classIdFilter && <ActiveClassFilter onClear={clearClassFilter} />}
           </form>
-          <ListSummary
+          {ready && <ListSummary
             label="Thống kê phiên điểm danh"
             pending={!classIdFilter && summary.isPending}
             error={!classIdFilter && !summaryData && summary.isError}
@@ -368,10 +357,10 @@ export function AttendancePage() {
               </>
             )}
             {statusFilter !== 'CLOSED' && <span>Tự cập nhật mỗi 15 giây</span>}
-          </ListSummary>
+          </ListSummary>}
 
 
-          <QueryState
+          {ready && <QueryState
             loading={sessions.isPending}
             error={sessions.data ? null : sessions.error}
             retry={() => void sessions.refetch()}
@@ -456,7 +445,7 @@ export function AttendancePage() {
               </div>
             )}
             {sessions.data && <Pagination data={sessions.data} onPage={setPage} />}
-          </QueryState>
+          </QueryState>}
         </section>
       ) : (
         <section className="bento-card overflow-hidden" aria-label="Danh sách cảnh báo vắng quá 20 phần trăm">
@@ -498,20 +487,20 @@ export function AttendancePage() {
             <button
               type="button"
               className="button secondary module-export"
-              disabled={exporting}
+              disabled={!ready || exporting}
               onClick={() =>
                 void runExport(
                   alertMode === 'classes'
                     ? {
                         url: '/admin/exports/attendance-alerts-classes',
-                        params: { semester },
+                        params: { semesterId },
                         fallbackFileName: 'uniclass-attendance-alerts-classes.csv',
                       }
                     : {
                         url: '/admin/exports/attendance-alerts-students',
                         params: {
                           q: studentQuery,
-                          semester,
+                          semesterId,
                           classId: classIdFilter || undefined,
                         },
                         fallbackFileName: 'uniclass-attendance-alerts-students.csv',
@@ -524,16 +513,16 @@ export function AttendancePage() {
             </button>
             {classIdFilter && alertMode === 'students' && <ActiveClassFilter onClear={clearClassFilter} />}
           </form>
-          <ListSummary label="Thống kê cảnh báo điểm danh">
+          {ready && <ListSummary label="Thống kê cảnh báo điểm danh">
             {alertList.data && (
               <strong>
                 {number.format(alertList.data.totalElements)} {alertMode === 'classes' ? 'lớp' : 'lượt sinh viên'} vượt ngưỡng
               </strong>
             )}
             <span>Ngưỡng cảnh báo: vắng trên 20% theo tỷ lệ trước khi làm tròn.</span>
-          </ListSummary>
+          </ListSummary>}
 
-          {alertMode === 'classes' ? (
+          {ready && (alertMode === 'classes' ? (
             <QueryState
               loading={classAlerts.isPending}
               error={classAlerts.data ? null : classAlerts.error}
@@ -653,7 +642,7 @@ export function AttendancePage() {
               )}
               {studentAlerts.data && <Pagination data={studentAlerts.data} onPage={setStudentAlertPage} />}
             </QueryState>
-          )}
+          ))}
         </section>
       )}
 
@@ -667,14 +656,14 @@ export function AttendancePage() {
           onClose={() => setDrawerSessionId(null)}
           onRequestCloseSession={openConfirm}
           actionDisabled={actionLocked}
-          disableDismiss={confirmTarget !== null || closeMutation.isPending}
+          disableDismiss={visibleConfirmTarget !== null || closeMutation.isPending}
           uncertain={uncertain}
           refreshing={manualRefreshing}
           onRefreshStatus={() => void refreshStatus()}
         />
       )}
 
-      {confirmTarget && (
+      {visibleConfirmTarget && (
         <ConfirmAction
           title="Đóng phiên điểm danh"
           confirmLabel="Xác nhận đóng phiên"
@@ -684,7 +673,7 @@ export function AttendancePage() {
           onDismiss={() => setConfirmTarget(null)}
           onConfirm={() =>
             closeMutation.mutate({
-              session: confirmTarget,
+              session: visibleConfirmTarget,
               sentSession: getSession(),
             })
           }
@@ -692,7 +681,7 @@ export function AttendancePage() {
         >
           Đóng cưỡng bức phiên điểm danh đang mở của lớp{' '}
           <strong>
-            {confirmTarget.classCode} — {confirmTarget.className}
+            {visibleConfirmTarget.classCode} — {visibleConfirmTarget.className}
           </strong>
           ? Sinh viên sẽ không thể quét mã QR sau khi phiên đóng.
         </ConfirmAction>
