@@ -19,6 +19,17 @@ interface ClassWrite<Input> {
   }>
 }
 
+export const classFormWrite = {
+  edit: 'class-update',
+  addMember: 'class-add-member',
+} as const
+
+export function isUnresolvedClassWrite(entry: Mutation) {
+  const attempt = entry.state.variables as Attempt<unknown> | undefined
+  return Boolean(attempt && attempt.sentSession === getSession() &&
+    (entry.state.status === 'pending' || (entry.state.status === 'error' && isUncertainWrite(entry.state.error))))
+}
+
 export function useClassWrite<Input>({ mutationKey, classId, send, verify }: ClassWrite<Input>) {
   const client = useQueryClient()
   const cache = client.getMutationCache()
@@ -47,11 +58,7 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
   const attemptFilter = {
     mutationKey,
     exact: true,
-    predicate: (entry: Mutation) => {
-      const attempt = entry.state.variables as Attempt<Input> | undefined
-      return Boolean(attempt && attempt.sentSession === getSession() &&
-        (entry.state.status === 'pending' || (entry.state.status === 'error' && isUncertainWrite(entry.state.error))))
-    },
+    predicate: isUnresolvedClassWrite,
   }
   const unresolved = useMutationState({
     filters: attemptFilter,

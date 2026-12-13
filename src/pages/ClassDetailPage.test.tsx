@@ -180,35 +180,46 @@ it('hiển thị skeleton, tab thành viên cảnh báo vắng > 20% và lịch 
   )
 })
 
-it('giữ khóa khôi phục đến khi đọc thấy lớp đã hoạt động', async () => {
+it.each([
+  {
+    statusBefore: 'ARCHIVED', statusAfter: 'ACTIVE', write: restoreClass, button: 'Khôi phục lớp',
+    confirm: 'Xác nhận khôi phục', before: 'Lớp vẫn đang lưu trữ. Chưa xác nhận được kết quả khôi phục.',
+    observed: 'Lớp đang hoạt động. Chưa xác nhận được kết quả khôi phục.', done: 'Đã khôi phục lớp học.',
+  },
+  {
+    statusBefore: 'ACTIVE', statusAfter: 'ARCHIVED', write: archiveClass, button: 'Lưu trữ lớp',
+    confirm: 'Xác nhận lưu trữ', before: 'Lớp vẫn đang hoạt động. Chưa xác nhận được kết quả lưu trữ.',
+    observed: 'Lớp hiện ở trạng thái lưu trữ. Chưa xác nhận được kết quả lưu trữ.', done: 'Đã lưu trữ lớp học.',
+  },
+] as const)('giữ khóa và chỉ báo hoàn tất sau khi yêu cầu $button được xác nhận', async ({
+  statusBefore, statusAfter, write, button, confirm, before, observed, done,
+}) => {
   const actor = userEvent.setup()
-  const archivedInfo: AdminClassDetail = { ...info, status: 'ARCHIVED' }
-  const activeInfo: AdminClassDetail = { ...info, status: 'ACTIVE' }
-
-  vi.mocked(getClassDetail).mockResolvedValue(archivedInfo)
+  vi.mocked(getClassDetail).mockResolvedValue({ ...info, status: statusBefore })
   const timeoutFailure = new AxiosError('Gateway timeout')
   timeoutFailure.response = { status: 504, data: {} } as typeof timeoutFailure.response
-  vi.mocked(restoreClass).mockRejectedValueOnce(timeoutFailure)
+  vi.mocked(write).mockRejectedValueOnce(timeoutFailure)
   vi.mocked(cancelClassWrite).mockResolvedValueOnce('APPLIED')
 
   renderDetail('/classes/one', new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } }))
 
-  await actor.click(await screen.findByRole('button', { name: 'Khôi phục lớp' }))
-  const dialog = screen.getByRole('dialog')
-  expect(within(dialog).getByText(/NT118/)).toBeInTheDocument()
-  await actor.click(within(dialog).getByRole('button', { name: 'Xác nhận khôi phục' }))
+  await actor.click(await screen.findByRole('button', { name: button }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByText(/NT118/)).toBeInTheDocument()
+  await actor.click(dialog.getByRole('button', { name: confirm }))
 
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Chưa xác nhận được kết quả')
-  await actor.click(within(dialog).getByRole('button', { name: 'Tải lại trạng thái' }))
-  expect(await within(dialog).findByText('Lớp vẫn đang lưu trữ. Chưa xác nhận được kết quả khôi phục.')).toBeVisible()
-  expect(within(dialog).queryByRole('button', { name: 'Xác nhận khôi phục' })).not.toBeInTheDocument()
-  vi.mocked(getClassDetail).mockResolvedValue(activeInfo)
-  await actor.click(within(dialog).getByRole('button', { name: 'Tải lại trạng thái' }))
-  expect(await screen.findByText('Đang hoạt động')).toBeInTheDocument()
-  expect(within(dialog).getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' })).toBeVisible()
-  await actor.click(within(dialog).getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
-  expect(await screen.findByText('Đã khôi phục lớp học.')).toBeVisible()
-  expect(restoreClass).toHaveBeenCalledTimes(1)
+  expect(await dialog.findByRole('alert')).toHaveTextContent('Chưa xác nhận được kết quả')
+  await actor.click(dialog.getByRole('button', { name: 'Tải lại trạng thái' }))
+  expect(await dialog.findByText(before)).toBeVisible()
+  expect(dialog.queryByRole('button', { name: confirm })).not.toBeInTheDocument()
+  vi.mocked(getClassDetail).mockResolvedValue({ ...info, status: statusAfter })
+  await actor.click(dialog.getByRole('button', { name: 'Tải lại trạng thái' }))
+  expect(await dialog.findByText(observed)).toBeVisible()
+  expect(screen.queryByText(done)).not.toBeInTheDocument()
+  await actor.click(dialog.getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
+  expect(await screen.findByText(done)).toBeVisible()
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(cancelClassWrite).toHaveBeenCalledExactlyOnceWith(vi.mocked(write).mock.calls[0][1])
 })
 
 it('hỗ trợ điều hướng bàn phím ArrowRight/End/Home và liên kết ARIA trên Tabs', async () => {
@@ -562,6 +573,58 @@ it('tắt sửa lớp và quản lý sinh viên khi lớp đã lưu trữ', asyn
   expect(screen.queryByRole('button', { name: /Xóa khỏi lớp/ })).not.toBeInTheDocument()
 })
 
+it.each(['Chỉnh sửa lớp', 'Thêm sinh viên'] as const)(
+  'giữ đối soát yêu cầu %s khi lớp chuyển sang lưu trữ và sau khi mở lại trang',
+  async title => {
+    const actor = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const course = { ...info, maxStudents: 60 }
+    const editing = title === 'Chỉnh sửa lớp'
+    const write = editing ? updateClass : addClassMember
+    let rejectWrite!: (error: AxiosError) => void
+    vi.mocked(updateClass).mockImplementation(() => new Promise((_resolve, reject) => { rejectWrite = reject }))
+    vi.mocked(addClassMember).mockImplementation(() => new Promise((_resolve, reject) => { rejectWrite = reject }))
+    vi.mocked(getClassDetail).mockResolvedValue(course)
+    vi.mocked(listUsers).mockResolvedValue({
+      items: [{ id: 'st-3', fullName: 'Trần Cường', email: 'cuong@uit.edu.vn', role: 'ROLE_STUDENT', status: 'ACTIVE' }],
+      page: 0, size: 20, totalElements: 1,
+    })
+    vi.spyOn(api, 'request').mockResolvedValue({ data: { success: true, data: [] } })
+    vi.mocked(cancelClassWrite).mockResolvedValue('CANCELLED')
+    const first = renderDetail('/classes/one', client)
+
+    if (!editing) await actor.click(await screen.findByRole('tab', { name: /Thành viên/ }))
+    await actor.click(await screen.findByRole('button', { name: title }))
+    const dialog = within(screen.getByRole('dialog', { name: title }))
+    if (!editing) {
+      await actor.type(dialog.getByRole('combobox', { name: 'Sinh viên' }), 'Cường')
+      await actor.click(await dialog.findByRole('option', { name: /Trần Cường/ }))
+    }
+    const submitLabel = editing ? 'Lưu thay đổi' : 'Thêm sinh viên'
+    await actor.click(dialog.getByRole('button', { name: submitLabel }))
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+
+    vi.mocked(getClassDetail).mockResolvedValue({ ...course, status: 'ARCHIVED' })
+    await act(() => client.refetchQueries({ queryKey: ['class', 'one'], exact: true }))
+    await screen.findByText('Đã lưu trữ')
+    await act(async () => rejectWrite(new AxiosError('Timeout')))
+    expect(await screen.findByRole('button', { name: 'Tải lại dữ liệu' })).toBeVisible()
+    first.unmount()
+
+    renderDetail('/classes/one', client)
+    const reopened = within(await screen.findByRole('dialog', { name: title }))
+    expect(reopened.queryByRole('button', { name: submitLabel })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Khôi phục lớp' })).toBeDisabled()
+    await actor.click(reopened.getByRole('button', { name: 'Tải lại dữ liệu' }))
+    expect(await reopened.findByRole('status')).toBeVisible()
+    await actor.click(reopened.getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
+    expect(await screen.findByText('Đã hủy yêu cầu trước đó.')).toBeVisible()
+    expect(cancelClassWrite).toHaveBeenCalledExactlyOnceWith(vi.mocked(write).mock.calls[0][2])
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Khôi phục lớp' })).toBeEnabled())
+  },
+)
 
 it('giữ bộ lọc của danh sách và dùng kỳ hiện tại của lớp khi chuyển sang báo cáo', async () => {
   const actor = userEvent.setup()

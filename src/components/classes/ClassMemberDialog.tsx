@@ -3,7 +3,7 @@ import { errorMessage, responseCode } from '../../services/api'
 import { addClassMember, getClassDetail, type AdminClassDetail } from '../../services/classService'
 import { FormDialog } from '../common/FormDialog'
 import { ClassAccountPicker, type AccountChoice } from './ClassAccountPicker'
-import { useClassWrite } from './useClassWrite'
+import { classFormWrite, useClassWrite } from './useClassWrite'
 
 export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
   course: AdminClassDetail
@@ -15,7 +15,7 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
   const [confirmed, setConfirmed] = useState(false)
   const [capacityConflict, setCapacityConflict] = useState(false)
   const add = useClassWrite<{ studentId: string; allowOverCapacity: boolean }>({
-    mutationKey: ['class-add-member', course.id],
+    mutationKey: [classFormWrite.addMember, course.id],
     classId: course.id,
     send: (input, requestId) => addClassMember(course.id, input, requestId),
     verify: async ({ studentId }, signal) => {
@@ -29,13 +29,14 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
     },
   })
   const full = course.memberCount >= course.maxStudents || capacityConflict
+  const archived = course.status === 'ARCHIVED'
   const { pending, uncertain, recoveryPending, recoveryError } = add
 
   return (
     <FormDialog title="Thêm sinh viên" pending={pending || uncertain || recoveryPending} onDismiss={onDismiss}>
       <form onSubmit={event => {
         event.preventDefault()
-        if (!student || pending || uncertain || recoveryPending || (full && !confirmed)) return
+        if (archived || !student || pending || uncertain || recoveryPending || (full && !confirmed)) return
         add.submit({ studentId: student.id, allowOverCapacity: full && confirmed }, onAdded, error => {
           if (responseCode(error) === 40904) {
             setCapacityConflict(true)
@@ -43,7 +44,7 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
           }
         })
       }}>
-        <fieldset disabled={pending || uncertain || recoveryPending} className="grid gap-3">
+        <fieldset disabled={archived || pending || uncertain || recoveryPending} className="grid gap-3">
           <ClassAccountPicker role="ROLE_STUDENT" value={student} onChange={account => {
             setStudent(account)
             setConfirmed(false)
@@ -81,7 +82,7 @@ export function ClassMemberDialog({ course, onAdded, onDismiss, onResolved }: {
               </button>
             </>
           ) : (
-            <button type="submit" className="button primary" disabled={!student || pending || recoveryPending || (full && !confirmed)}>
+            <button type="submit" className="button primary" disabled={archived || !student || pending || recoveryPending || (full && !confirmed)}>
               {pending ? 'Đang thêm…' : 'Thêm sinh viên'}
             </button>
           )}

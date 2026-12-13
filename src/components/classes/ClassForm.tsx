@@ -9,7 +9,7 @@ import {
 import { listSemesters } from '../../services/semesterService'
 import { FormDialog } from '../common/FormDialog'
 import { ClassAccountPicker, type AccountChoice } from './ClassAccountPicker'
-import { useClassWrite } from './useClassWrite'
+import { classFormWrite, useClassWrite } from './useClassWrite'
 
 const selectableSemesters = { selectableOnly: true }
 
@@ -52,7 +52,7 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
   const [visibility, setVisibility] = useState<VisibilityOverride>(course?.visibilityOverride ?? 'AUTO')
   const [validationError, setValidationError] = useState('')
   const save = useClassWrite<ClassInput>({
-    mutationKey: course ? ['class-update', course.id] : ['class-create'],
+    mutationKey: course ? [classFormWrite.edit, course.id] : ['class-create'],
     classId: course?.id,
     send: (input, requestId) => course ? updateClass(course.id, input, requestId) : createClass(input, requestId),
     verify: async (input, signal) => {
@@ -88,7 +88,8 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
   const localClose = close ?? fromVietnamInstant(inheritedClose)
   const { pending, uncertain, recoveryPending, recoveryError } = save
   const error = validationError || (save.error ? errorMessage(save.error) : '')
-  const canSave = Boolean(lecturer && semesterId && (selected || sameSemester))
+  const archived = course?.status === 'ARCHIVED'
+  const canSave = !archived && Boolean(lecturer && semesterId && (selected || sameSemester))
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -138,7 +139,7 @@ export function ClassForm({ course, onSaved, onDismiss, onResolved }: {
   return (
     <FormDialog title={course ? 'Chỉnh sửa lớp' : 'Tạo lớp học'} pending={pending || uncertain || recoveryPending} onDismiss={onDismiss}>
       <form onSubmit={submit}>
-        <fieldset disabled={pending || uncertain || recoveryPending} className="grid gap-4">
+        <fieldset disabled={archived || pending || uncertain || recoveryPending} className="grid gap-4">
           <label className="field">
             Học kỳ
             <select required value={selected || sameSemester ? semesterId : ''} onChange={event => {

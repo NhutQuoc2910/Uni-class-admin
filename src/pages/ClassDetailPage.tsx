@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutationState, useQuery } from '@tanstack/react-query'
 import { Archive, ArrowLeft, BookOpen, CalendarClock, ClipboardList, Pencil, RotateCcw, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -6,7 +6,7 @@ import { semesterSearchParams } from '../lib/semesterFilter'
 import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
 import { ClassForm } from '../components/classes/ClassForm'
 import { ClassMemberDialog } from '../components/classes/ClassMemberDialog'
-import { useClassWrite } from '../components/classes/useClassWrite'
+import { classFormWrite, isUnresolvedClassWrite, useClassWrite } from '../components/classes/useClassWrite'
 import { ConfirmAction } from '../components/common/ConfirmAction'
 import { QueryState } from '../components/common/QueryState'
 import { ClassDetailSkeleton } from '../components/common/Skeleton'
@@ -27,6 +27,7 @@ const DAY_NAMES: Record<number, string> = {
 }
 
 type DetailTab = 'overview' | 'members' | 'schedules'
+type ClassDetailForm = typeof classFormWrite[keyof typeof classFormWrite]
 type Confirmation =
   | { action: 'archive' | 'restore' | 'delete' }
   | { action: 'remove'; member: AdminClassMember }
@@ -63,7 +64,7 @@ export function ClassDetailPage() {
 function ClassDetail({ id }: { id: string }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('overview')
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
-  const [form, setForm] = useState<'edit' | 'add-member' | null>(null)
+  const [form, setForm] = useState<ClassDetailForm | null>(null)
   const [message, setMessage] = useState('')
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -74,6 +75,17 @@ function ClassDetail({ id }: { id: string }) {
     queryKey: ['class', id],
     queryFn: ({ signal }) => getClassDetail(id, signal),
   })
+
+  const unresolvedForm = useMutationState({
+    filters: {
+      predicate: entry => {
+        const [kind, classId] = entry.options.mutationKey ?? []
+        return classId === id && (kind === classFormWrite.edit || kind === classFormWrite.addMember)
+          && isUnresolvedClassWrite(entry)
+      },
+    },
+    select: entry => entry.options.mutationKey?.[0],
+  }).at(-1)
 
   const change = useClassWrite<Confirmation>({
     mutationKey: ['class-lifecycle', id],
@@ -90,19 +102,21 @@ function ClassDetail({ id }: { id: string }) {
       try {
         const fresh = await getClassDetail(id, signal)
         if (fresh.id !== id) throw new Error('Phản hồi không khớp lớp đã thao tác.')
-        const result = (verified: boolean, notice: string) => ({
-          notice: verified ? confirmationCopy[input.action].done : notice,
-        })
         switch (input.action) {
           case 'archive':
-            return result(fresh.status === 'ARCHIVED', 'Lớp vẫn đang hoạt động. Chưa xác nhận được kết quả lưu trữ.')
+            return { notice: fresh.status === 'ARCHIVED'
+              ? 'Lớp hiện ở trạng thái lưu trữ. Chưa xác nhận được kết quả lưu trữ.'
+              : 'Lớp vẫn đang hoạt động. Chưa xác nhận được kết quả lưu trữ.' }
           case 'restore':
-            return result(fresh.status === 'ACTIVE', 'Lớp vẫn đang lưu trữ. Chưa xác nhận được kết quả khôi phục.')
+            return { notice: fresh.status === 'ACTIVE'
+              ? 'Lớp đang hoạt động. Chưa xác nhận được kết quả khôi phục.'
+              : 'Lớp vẫn đang lưu trữ. Chưa xác nhận được kết quả khôi phục.' }
           case 'delete':
-            return result(false, 'Lớp vẫn xuất hiện. Chưa xác nhận được kết quả xóa.')
-          case 'remove':
-            return result(Array.isArray(fresh.members) && !fresh.members.some(member => member.studentId === input.member.studentId),
-              'Chưa xác nhận được sinh viên đã được gỡ khỏi lớp.')
+            return { notice: 'Lớp vẫn xuất hiện. Chưa xác nhận được kết quả xóa.' }
+          case 'remove': {
+            const absent = Array.isArray(fresh.members) && !fresh.members.some(member => member.studentId === input.member.studentId)
+            return { notice: absent ? confirmationCopy.remove.done : 'Chưa xác nhận được sinh viên đã được gỡ khỏi lớp.' }
+          }
         }
       } catch (error) {
         if (input.action === 'delete' && responseStatus(error) === 404) return { notice: 'Không còn tìm thấy lớp học.' }
@@ -112,6 +126,7 @@ function ClassDetail({ id }: { id: string }) {
   })
 
   const course = detail.data
+  const visibleForm = unresolvedForm ?? (course?.status === 'ACTIVE' && !detail.isError ? form : null)
   const reportSemesterId = semesterId ? course?.semesterId ?? semesterId : undefined
   const { uncertain, recoveryPending } = change
   const confirmationError = confirmation?.action === 'archive' && responseStatus(change.error) === 409
@@ -120,7 +135,7 @@ function ClassDetail({ id }: { id: string }) {
       ? errorMessage(change.error)
       : ''
   const recoveryMessage = change.recoveryError ? errorMessage(change.recoveryError) : change.recoveryNotice
-  const disabled = uncertain || change.pending || recoveryPending || detail.isFetching
+  const disabled = uncertain || change.pending || recoveryPending || detail.isFetching || Boolean(unresolvedForm)
 
   function finishChange(action: Confirmation['action'], notice: string) {
     setConfirmation(null)
@@ -151,7 +166,7 @@ function ClassDetail({ id }: { id: string }) {
     setConfirmation(next)
   }
 
-  function showForm(next: typeof form) {
+  function showForm(next: ClassDetailForm) {
     setMessage('')
     setForm(next)
   }
@@ -218,7 +233,7 @@ function ClassDetail({ id }: { id: string }) {
                 </Link>
                 {course.status === 'ACTIVE' ? (
                   <>
-                    <button type="button" className="button primary" disabled={disabled} onClick={() => showForm('edit')}>
+                    <button type="button" className="button primary" disabled={disabled} onClick={() => showForm(classFormWrite.edit)}>
                       <Pencil size={16} aria-hidden="true" /> Chỉnh sửa lớp
                     </button>
                     <button type="button" className="button secondary" disabled={disabled}
@@ -332,7 +347,7 @@ function ClassDetail({ id }: { id: string }) {
                   <div className="section-heading flex-wrap gap-2">
                     <h3>Danh sách sinh viên</h3>
                     {course.status === 'ACTIVE' && (
-                      <button type="button" className="button primary small" disabled={disabled} onClick={() => showForm('add-member')}>
+                      <button type="button" className="button primary small" disabled={disabled} onClick={() => showForm(classFormWrite.addMember)}>
                         <UserPlus size={16} aria-hidden="true" /> Thêm sinh viên
                       </button>
                     )}
@@ -475,14 +490,6 @@ function ClassDetail({ id }: { id: string }) {
               )}
             </Tabs>
 
-            {form === 'edit' && course.status === 'ACTIVE' && (
-              <ClassForm course={course} onDismiss={() => setForm(null)}
-                onSaved={() => handleFormResult('Đã cập nhật lớp học.')} onResolved={handleFormResult} />
-            )}
-            {form === 'add-member' && course.status === 'ACTIVE' && (
-              <ClassMemberDialog course={course} onDismiss={() => setForm(null)}
-                onAdded={() => handleFormResult('Đã thêm sinh viên vào lớp.')} onResolved={handleFormResult} />
-            )}
             {confirmation && (
               <ConfirmAction
                 title={confirmationCopy[confirmation.action].title}
@@ -507,6 +514,15 @@ function ClassDetail({ id }: { id: string }) {
           </>
         )}
       </QueryState>
+
+      {course && visibleForm === classFormWrite.edit && (
+        <ClassForm course={course} onDismiss={() => setForm(null)}
+          onSaved={() => handleFormResult('Đã cập nhật lớp học.')} onResolved={handleFormResult} />
+      )}
+      {course && visibleForm === classFormWrite.addMember && (
+        <ClassMemberDialog course={course} onDismiss={() => setForm(null)}
+          onAdded={() => handleFormResult('Đã thêm sinh viên vào lớp.')} onResolved={handleFormResult} />
+      )}
     </div>
   )
 }
