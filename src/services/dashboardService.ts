@@ -1,3 +1,4 @@
+import type { AttendanceSummary } from '../lib/attendance'
 import { request, type SemesterPage } from './api'
 
 export interface WeeklyCountPoint {
@@ -11,6 +12,7 @@ export interface DailyAttendancePoint {
   presentCount: number
   expectedCount: number
   attendanceRate: number | null
+  attendanceSummary?: AttendanceSummary | null
 }
 
 export interface ScheduleHeatmapCell {
@@ -43,6 +45,7 @@ export interface LowAttendanceClassSummary {
   expectedCount: number
   attendanceRate: number | null
   absenceRate: number | null
+  attendanceSummary?: AttendanceSummary | null
 }
 
 export interface AdminOverview {
@@ -62,6 +65,7 @@ export interface AdminOverview {
   overallAttendanceRate: number | null
   overallPresentCount: number
   overallExpectedCount: number
+  attendanceSummary?: AttendanceSummary | null
   closedSessionCount: number
   openSessionCount: number
   attendanceTrend: DailyAttendancePoint[]
@@ -88,6 +92,7 @@ export interface AttendanceRow {
   presentCount: number
   expectedCount: number
   attendanceRate: number | null
+  attendanceSummary?: AttendanceSummary | null
 }
 
 interface AttendanceFilters {

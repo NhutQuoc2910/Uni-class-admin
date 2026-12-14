@@ -13,6 +13,7 @@ import { readAdminView } from '../components/layout/adminNavigation'
 import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
 import { useSemesterFilter, useSemesterPage } from '../hooks/useSemesterFilter'
+import { formatAttendanceRate, formatAttendanceRatio, formatRecordedAbsence } from '../lib/attendance'
 import {
   getAttendanceSessionDetail,
   getAttendanceSummary,
@@ -68,14 +69,6 @@ export function AttendancePage() {
     return previous?.queryKey[1] === semesterId ? data : undefined
   }
 
-  const summary = useQuery({
-    queryKey: ['attendance-summary', semesterId],
-    queryFn: ({ signal }) => getAttendanceSummary(semesterId, signal),
-    enabled: ready && activeTab === 'sessions',
-    refetchInterval: classIdFilter ? false : LIVE_POLL_MS,
-    refetchIntervalInBackground: false,
-  })
-
   const sessions = useQuery({
     queryKey: ['attendance-sessions', semesterId, q, classIdFilter, statusFilter, page],
     queryFn: ({ signal }) =>
@@ -115,6 +108,27 @@ export function AttendancePage() {
     enabled: ready && activeTab === 'alerts' && alertMode === 'students',
   })
 
+  const alertList = alertMode === 'classes' ? classAlerts : studentAlerts
+  const alertRows = alertList.data?.items
+  const checkEmptyAlerts = activeTab === 'alerts' && alertRows?.length === 0
+  const summary = useQuery({
+    queryKey: ['attendance-summary', semesterId],
+    queryFn: ({ signal }) => getAttendanceSummary(semesterId, signal),
+    enabled: ready && (activeTab === 'sessions' || checkEmptyAlerts),
+    refetchInterval: activeTab !== 'sessions' || classIdFilter ? false : LIVE_POLL_MS,
+    refetchIntervalInBackground: false,
+  })
+  const alertsVerified = alertRows != null && (alertRows.length > 0
+    ? alertRows.every(item => item.attendanceSummary != null)
+    : summary.data?.attendanceSummary != null)
+  const alertsLoading = alertList.isPending || (checkEmptyAlerts && summary.isPending)
+  const alertsError = !alertList.data ? alertList.error : checkEmptyAlerts && !summary.data ? summary.error : null
+
+  function retryAlerts() {
+    if (checkEmptyAlerts && summary.isError) void summary.refetch()
+    else void alertList.refetch()
+  }
+
   function clearClassFilter() {
     const next = new URLSearchParams(searchParams)
     next.delete('classId')
@@ -129,7 +143,6 @@ export function AttendancePage() {
   const classAlertRows = classAlerts.data?.items ?? []
   const studentAlertRows = studentAlerts.data?.items ?? []
 
-  const alertList = alertMode === 'classes' ? classAlerts : studentAlerts
   const semesterFilter = <SemesterFilter {...filterProps} />
 
   return (
@@ -218,9 +231,7 @@ export function AttendancePage() {
                 {summaryData.staleOpenSessionCount > 0 && (
                   <span className="text-[var(--danger-text)]">{number.format(summaryData.staleOpenSessionCount)} phiên mở &gt; 2 giờ</span>
                 )}
-                {summaryData.overallAttendanceRate !== null && (
-                  <span>{number.format(summaryData.overallAttendanceRate)}% có mặt ở phiên đã chốt</span>
-                )}
+                <span>Chuyên cần: {formatAttendanceRate(summaryData.attendanceSummary?.rate ?? null)}</span>
               </>
             )}
             {statusFilter !== 'CLOSED' && <span>Tự cập nhật mỗi 15 giây</span>}
@@ -243,7 +254,7 @@ export function AttendancePage() {
                       <th scope="col">Lớp học</th>
                       <th scope="col">Giảng viên</th>
                       <th scope="col">Thời gian</th>
-                      <th scope="col">Tỷ lệ</th>
+                      <th scope="col">Tỷ lệ có mặt trong phiên</th>
                       <th scope="col">Trạng thái</th>
                       <th scope="col">Thao tác</th>
                     </tr>
@@ -269,10 +280,10 @@ export function AttendancePage() {
                         </td>
                         <td className="font-mono-num cell-nowrap">
                           <div className="font-bold">
-                            {item.attendanceRate === null ? '—' : `${number.format(item.attendanceRate)}%`}
+                            {formatAttendanceRate(item.attendanceRate)}
                           </div>
                           <div className="text-xs text-[var(--text-secondary)]">
-                            {number.format(item.presentCount)}/{number.format(item.expectedCount)}
+                            {formatAttendanceRatio(item.presentCount, item.expectedCount)}
                           </div>
                         </td>
                         <td className="cell-nowrap">
@@ -344,7 +355,7 @@ export function AttendancePage() {
             <button
               type="button"
               className="button secondary module-export"
-              disabled={!ready || exporting}
+              disabled={!ready || !alertsVerified || exporting}
               onClick={() =>
                 void runExport(
                   alertMode === 'classes'
@@ -371,19 +382,21 @@ export function AttendancePage() {
             {classIdFilter && alertMode === 'students' && <ActiveClassFilter onClear={clearClassFilter} />}
           </form>
           {ready && <ListSummary label="Thống kê cảnh báo điểm danh">
-            {alertList.data && (
+            {alertsVerified && alertList.data && (
               <strong>
                 {number.format(alertList.data.totalElements)} {alertMode === 'classes' ? 'lớp' : 'lượt sinh viên'} vượt ngưỡng
               </strong>
             )}
-            <span>Ngưỡng cảnh báo: vắng trên 20% theo tỷ lệ trước khi làm tròn.</span>
+            <span>Lượt vắng đã ghi nhận / tổng lượt dự kiến cả khóa. Ngưỡng cảnh báo trên 20% trước khi làm tròn.</span>
           </ListSummary>}
 
-          {ready && (alertMode === 'classes' ? (
+          {ready && !alertsLoading && !alertsError && !alertsVerified ? (
+            <p className="notice">Chưa đủ dữ liệu để xác định cảnh báo vắng cả khóa.</p>
+          ) : ready && (alertMode === 'classes' ? (
             <QueryState
-              loading={classAlerts.isPending}
-              error={classAlerts.data ? null : classAlerts.error}
-              retry={() => void classAlerts.refetch()}
+              loading={alertsLoading}
+              error={alertsError}
+              retry={retryAlerts}
               skeleton={<TableSkeleton rows={5} cols={5} />}
             >
               {classAlertRows.length === 0 ? (
@@ -402,7 +415,7 @@ export function AttendancePage() {
                     </thead>
                     <tbody>
                       {classAlertRows.map(item => {
-                        const absent = Math.max(0, item.expectedCount - item.presentCount)
+                        const absence = formatRecordedAbsence(item.attendanceSummary)
                         return (
                           <tr key={item.classId}>
                             <td>
@@ -419,10 +432,10 @@ export function AttendancePage() {
                             <td className="cell-nowrap">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="status-badge locked font-mono-num">
-                                  Vắng &gt; 20% · {item.absenceRate === null ? '—' : `${number.format(item.absenceRate)}%`}
+                                  {absence.exceedsThreshold ? `Vắng > 20% · ${absence.rate}` : absence.rate}
                                 </span>
                                 <span className="font-mono-num text-xs text-[var(--text-secondary)]">
-                                  ({number.format(absent)}/{number.format(item.expectedCount)})
+                                  {absence.exceedsThreshold && `(${absence.ratio})`}
                                 </span>
                               </div>
                             </td>
@@ -442,9 +455,9 @@ export function AttendancePage() {
             </QueryState>
           ) : (
             <QueryState
-              loading={studentAlerts.isPending}
-              error={studentAlerts.data ? null : studentAlerts.error}
-              retry={() => void studentAlerts.refetch()}
+              loading={alertsLoading}
+              error={alertsError}
+              retry={retryAlerts}
               skeleton={<TableSkeleton rows={5} cols={5} />}
             >
               {studentAlertRows.length === 0 ? (
@@ -457,42 +470,46 @@ export function AttendancePage() {
                         <th scope="col">Sinh viên</th>
                         <th scope="col">MSSV</th>
                         <th scope="col">Lớp học</th>
-                        <th scope="col">Có mặt</th>
+                        <th scope="col">Có mặt / Đã học</th>
                         <th scope="col">Tỷ lệ vắng</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {studentAlertRows.map(item => (
-                        <tr key={`${item.studentId}-${item.classId}`}>
-                          <td>
-                            <div className="font-bold">{item.fullName}</div>
-                            <div className="font-mono-num text-xs text-[var(--text-secondary)]">{item.email}</div>
-                          </td>
-                          <td className="font-mono-num cell-nowrap">{item.studentCode || '—'}</td>
-                          <td>
-                            <Link
-                              to={`/classes/${item.classId}`}
-                              className="font-mono-num font-extrabold hover:underline"
-                            >
-                              {item.classCode}
-                            </Link>
-                            <div className="text-xs text-[var(--text-secondary)]">{item.className}</div>
-                          </td>
-                          <td className="font-mono-num cell-nowrap">
-                            {number.format(item.presentCount)}/{number.format(item.eligibleSessionCount)}
-                          </td>
-                          <td className="cell-nowrap">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="status-badge locked font-mono-num">
-                                Vắng &gt; 20% · {item.absenceRate === null ? '—' : `${number.format(item.absenceRate)}%`}
-                              </span>
-                              <span className="font-mono-num text-xs text-[var(--text-secondary)]">
-                                ({number.format(item.absentCount)}/{number.format(item.eligibleSessionCount)})
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                      {studentAlertRows.map(item => {
+                        const summary = item.attendanceSummary
+                        const absence = formatRecordedAbsence(summary)
+                        return (
+                          <tr key={`${item.studentId}-${item.classId}`}>
+                            <td>
+                              <div className="font-bold">{item.fullName}</div>
+                              <div className="font-mono-num text-xs text-[var(--text-secondary)]">{item.email}</div>
+                            </td>
+                            <td className="font-mono-num cell-nowrap">{item.studentCode || '—'}</td>
+                            <td>
+                              <Link
+                                to={`/classes/${item.classId}`}
+                                className="font-mono-num font-extrabold hover:underline"
+                              >
+                                {item.classCode}
+                              </Link>
+                              <div className="text-xs text-[var(--text-secondary)]">{item.className}</div>
+                            </td>
+                            <td className="font-mono-num cell-nowrap">
+                              {summary ? formatAttendanceRatio(summary.presentCount, summary.expectedCount) : '—'}
+                            </td>
+                            <td className="cell-nowrap">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="status-badge locked font-mono-num">
+                                  {absence.exceedsThreshold ? `Vắng > 20% · ${absence.rate}` : absence.rate}
+                                </span>
+                                <span className="font-mono-num text-xs text-[var(--text-secondary)]">
+                                  {absence.exceedsThreshold && `(${absence.ratio})`}
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>

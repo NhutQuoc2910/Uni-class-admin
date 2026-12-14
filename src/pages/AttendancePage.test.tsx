@@ -17,6 +17,7 @@ import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import { AttendancePage } from './AttendancePage'
 import { listSemesters } from '../services/semesterService'
+import { classAttendanceSummary, studentAttendanceSummary } from '../test/attendanceFixtures'
 import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
 
 vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
@@ -104,13 +105,48 @@ const openSessionDetail: AdminAttendanceSessionDetail = {
 const sampleSummary: AdminAttendanceSummary = {
   openSessionCount: 1,
   staleOpenSessionCount: 1,
-  closedSessionCount: 4,
+  closedSessionCount: 5,
+  attendanceSummary: classAttendanceSummary,
   overallPresentCount: 72,
   overallExpectedCount: 80,
   overallAttendanceRate: 90.0,
   lowAttendanceClassCount: 1,
   highAbsenceStudentCount: 1,
   availableSemesters: ['HK1', 'HK2'],
+}
+
+const classAlert = {
+  classId: 'class-2',
+  classCode: 'SE104',
+  className: 'Nhập môn CNPM',
+  lecturerName: 'ThS. Lan',
+  closedSessionCount: 10,
+  presentCount: 7999,
+  expectedCount: 10000,
+  attendanceRate: 80.0,
+  absenceRate: 20.0,
+  attendanceSummary: classAttendanceSummary,
+}
+
+const studentAlert = {
+  studentId: 'st-2',
+  fullName: 'Trần Bình',
+  email: 'binh@uniclass.app',
+  studentCode: '24520002',
+  classId: 'class-2',
+  classCode: 'SE104',
+  className: 'Nhập môn CNPM',
+  semester: 'HK1',
+  presentCount: 7999,
+  eligibleSessionCount: 10000,
+  absentCount: 2001,
+  absenceRate: 20.0,
+  attendanceSummary: {
+    ...studentAttendanceSummary,
+    presentCount: 3,
+    recordedAbsentCount: 3,
+    rate: 42.9,
+  },
 }
 
 function renderAttendance(initialEntry = '/attendance') {
@@ -157,17 +193,7 @@ beforeEach(() => {
     totalElements: 1,
     availableSemesters: ['HK1', 'HK2'],
     items: [
-      {
-        classId: 'class-2',
-        classCode: 'SE104',
-        className: 'Nhập môn CNPM',
-        lecturerName: 'ThS. Lan',
-        closedSessionCount: 10,
-        presentCount: 7999,
-        expectedCount: 10000,
-        attendanceRate: 80.0,
-        absenceRate: 20.0,
-      },
+      classAlert,
     ],
   })
   vi.mocked(listStudentAbsenceAlerts).mockResolvedValue({
@@ -176,20 +202,7 @@ beforeEach(() => {
     totalElements: 1,
     availableSemesters: ['HK1', 'HK2'],
     items: [
-      {
-        studentId: 'st-2',
-        fullName: 'Trần Bình',
-        email: 'binh@uniclass.app',
-        studentCode: '24520002',
-        classId: 'class-2',
-        classCode: 'SE104',
-        className: 'Nhập môn CNPM',
-        semester: 'HK1',
-        presentCount: 7999,
-        eligibleSessionCount: 10000,
-        absentCount: 2001,
-        absenceRate: 20.0,
-      },
+      studentAlert,
     ],
   })
 })
@@ -224,7 +237,39 @@ it('hiển thị bộ lọc và bảng LIVE trong lúc thống kê đang tải',
 
   resolveSummary(sampleSummary)
   expect(await screen.findByText('1 phiên đang mở')).toBeInTheDocument()
-  expect(screen.getByText('4 phiên đã chốt')).toBeInTheDocument()
+  expect(screen.getByText('5 phiên đã chốt')).toBeInTheDocument()
+  expect(screen.getByText('Chuyên cần: 57,1%')).toBeVisible()
+})
+
+it('giữ tỷ lệ riêng của phiên điểm danh trên bảng và chi tiết', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({
+    ...openSessionDetail,
+    ...closedSession,
+    absentCount: 2,
+  })
+
+  renderAttendance()
+
+  expect(await screen.findByRole('columnheader', { name: 'Tỷ lệ có mặt trong phiên' })).toBeVisible()
+  const row = within(screen.getByRole('row', { name: /Đã chốt/ }))
+  expect(row.getByText('90%')).toBeVisible()
+  expect(row.getByText('18/20')).toBeVisible()
+  await actor.click(row.getByRole('button', { name: 'Chi tiết' }))
+
+  const drawer = within(await screen.findByRole('dialog'))
+  expect(await drawer.findByText('Tỷ lệ có mặt trong phiên')).toBeVisible()
+  expect(drawer.getByText('90%')).toBeVisible()
+  expect(drawer.getByText(/18\/20/)).toBeVisible()
+})
+
+it('hiển thị chuyên cần chưa xác định khi API thống kê cũ thiếu summary', async () => {
+  vi.mocked(getAttendanceSummary).mockResolvedValue({ ...sampleSummary, attendanceSummary: undefined })
+
+  renderAttendance()
+
+  expect(await screen.findByText('Chuyên cần: —')).toBeVisible()
+  expect(screen.getByText('5 phiên đã chốt')).toBeVisible()
 })
 
 it('chỉ xem chi tiết và lọc kết quả trên phiên LIVE, Escape trả focus về dòng phiên', async () => {
@@ -316,7 +361,9 @@ it('mở cảnh báo qua URL và đổi góc xem bằng bàn phím, giữ tỷ s
   await screen.findByRole('table')
   await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
   expect(await screen.findByRole('link', { name: /SE104/ })).toHaveAttribute('href', '/classes/class-2')
-  expect(screen.getByText(/2\.001\/10\.000|2001\/10000/)).toBeInTheDocument()
+  expect(screen.getByText('(41/200)')).toBeVisible()
+  expect(screen.getByText(/lượt vắng đã ghi nhận.*tổng lượt dự kiến cả khóa/i)).toBeVisible()
+  expect(screen.getByText(/Vắng > 20% · 20,5%/)).toBeVisible()
   expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
 
   const view = screen.getByRole('combobox', { name: 'Xem theo' })
@@ -325,7 +372,50 @@ it('mở cảnh báo qua URL và đổi góc xem bằng bàn phím, giữ tỷ s
   expect(view).toHaveFocus()
   expect(await screen.findByText('Trần Bình')).toBeInTheDocument()
   expect(screen.getByText('24520002')).toBeInTheDocument()
-  expect(screen.getByText(/7\.999\/10\.000|7999\/10000/)).toBeInTheDocument()
+  expect(screen.getByText('3/7')).toBeVisible()
+  expect(screen.getByText('(3/10)')).toBeVisible()
+  expect(screen.getByText(/Vắng > 20% · 30%/)).toBeVisible()
+})
+
+it.each(['classes', 'students'] as const)('ẩn hàng, tổng và xuất cảnh báo %s khi API cũ trả dữ liệu', async view => {
+  vi.mocked(getAttendanceSummary).mockResolvedValue({ ...sampleSummary, attendanceSummary: undefined })
+  const page = { page: 0, size: 20, totalElements: 45, availableSemesters: [] }
+  vi.mocked(listClassAbsenceAlerts).mockResolvedValue({
+    ...page,
+    items: [{ ...classAlert, attendanceSummary: undefined }],
+  })
+  vi.mocked(listStudentAbsenceAlerts).mockResolvedValue({
+    ...page,
+    items: [{ ...studentAlert, attendanceSummary: undefined }],
+  })
+
+  renderAttendance(`/attendance?tab=alerts&view=${view}`)
+
+  expect(await screen.findByText('Chưa đủ dữ liệu để xác định cảnh báo vắng cả khóa.')).toBeVisible()
+  expect(screen.queryByText(/45 .* vượt ngưỡng/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Trang sau' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeDisabled()
+})
+
+it.each([
+  ['API cũ', undefined, 'Chưa đủ dữ liệu để xác định cảnh báo vắng cả khóa.'],
+  ['API hiện tại', classAttendanceSummary, 'Không có lớp đang hoạt động nào vắng vượt ngưỡng 20%.'],
+] as const)('phân biệt cảnh báo trống trên %s', async (_scenario, attendanceSummary, expected) => {
+  vi.mocked(getAttendanceSummary).mockResolvedValue({ ...sampleSummary, attendanceSummary })
+  vi.mocked(listClassAbsenceAlerts).mockResolvedValue({
+    page: 0, size: 20, totalElements: 0, availableSemesters: [], items: [],
+  })
+
+  renderAttendance('/attendance?tab=alerts')
+
+  expect(await screen.findByText(expected)).toBeVisible()
+  expect(getAttendanceSummary).toHaveBeenCalledWith(undefined, expect.any(AbortSignal))
+  if (attendanceSummary) {
+    expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeEnabled()
+  } else {
+    expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeDisabled()
+  }
 })
 
 it('xuất CSV đúng endpoint cho từng tab Phiên điểm danh, Cảnh báo lớp và Cảnh báo sinh viên', async () => {
@@ -341,6 +431,7 @@ it('xuất CSV đúng endpoint cho từng tab Phiên điểm danh, Cảnh báo l
   }))
 
   await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
+  await screen.findByText('1 lớp vượt ngưỡng')
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
     url: '/admin/exports/attendance-alerts-classes',
@@ -348,6 +439,7 @@ it('xuất CSV đúng endpoint cho từng tab Phiên điểm danh, Cảnh báo l
 
   await actor.click(screen.getByRole('combobox', { name: 'Xem theo' }))
   await actor.click(screen.getByRole('option', { name: 'Sinh viên' }))
+  await screen.findByText('1 lượt sinh viên vượt ngưỡng')
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
     url: '/admin/exports/attendance-alerts-students',
@@ -385,6 +477,7 @@ it('dùng danh mục học kỳ để lọc và xuất CSV cảnh báo lớp', a
     expect.objectContaining({ semesterId: SECOND_SEMESTER_ID }),
     expect.any(AbortSignal),
   ))
+  await screen.findByText('1 lớp vượt ngưỡng')
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(downloadAdminCsv).toHaveBeenCalledWith(expect.objectContaining({
     url: '/admin/exports/attendance-alerts-classes',

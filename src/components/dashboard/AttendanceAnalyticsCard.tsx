@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { formatAttendanceRate } from '../../lib/attendance'
 import type { SemesterPage } from '../../services/api'
 import type { AttendanceRow, DailyAttendancePoint } from '../../services/dashboardService'
 import { Pagination } from '../common/Pagination'
@@ -8,7 +9,6 @@ import { QueryState } from '../common/QueryState'
 import { TableSkeleton } from '../common/Skeleton'
 
 const AttendanceChart = lazy(() => import('./AttendanceChart'))
-const number = new Intl.NumberFormat('vi-VN')
 
 function formatShortDate(isoDate: string): string {
   const parts = isoDate.split('-')
@@ -53,10 +53,10 @@ export function AttendanceAnalyticsCard({
   }
 
   const rows = attendanceData?.items ?? []
-  const measured = rows.filter(row => row.attendanceRate !== null)
+  const measured = rows.filter(row => row.attendanceSummary?.rate != null)
   const trendChartData = trend.map(point => ({
-    ...point,
     shortDate: formatShortDate(point.date),
+    rate: point.attendanceSummary?.rate ?? null,
   }))
 
   return (
@@ -64,7 +64,7 @@ export function AttendanceAnalyticsCard({
       <div className="section-heading">
         <div className="min-w-0">
           <h2 id="attendance-title">Phân tích chuyên cần</h2>
-          <p>Xu hướng 14 ngày gần nhất và tỷ lệ có mặt theo từng lớp.</p>
+          <p>Xu hướng 14 ngày gần nhất và tỷ lệ chuyên cần theo từng lớp.</p>
         </div>
 
         <div className="flex flex-wrap items-end gap-2.5 min-w-0">
@@ -106,7 +106,7 @@ export function AttendanceAnalyticsCard({
       >
         {chartTab === 'trend' ? (
           <div className="p-4" aria-label="Biểu đồ xu hướng chuyên cần 14 ngày" role="img">
-            {trendChartData.some(item => item.attendanceRate !== null) ? (
+            {trendChartData.some(item => item.rate !== null) ? (
               <ResponsiveContainer width="100%" height={230}>
                 <AreaChart data={trendChartData} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
                   <defs>
@@ -125,11 +125,13 @@ export function AttendanceAnalyticsCard({
                       borderRadius: '10px',
                       color: 'var(--text-primary)',
                     }}
-                    formatter={value => [value === null || value === undefined ? 'Chưa có dữ liệu' : `${number.format(Number(value))}%`, 'Chuyên cần']}
+                    filterNull={false}
+                    formatter={value => [formatAttendanceRate(value == null ? null : Number(value)), 'Chuyên cần']}
                   />
                   <Area
                     type="monotone"
-                    dataKey="attendanceRate"
+                    dataKey="rate"
+                    dot={{ r: 2 }}
                     stroke="var(--accent-primary)"
                     strokeWidth={2.5}
                     fill={`url(#${gradientId})`}
@@ -138,7 +140,7 @@ export function AttendanceAnalyticsCard({
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <p className="notice">Chưa có phiên điểm danh đã chốt trong 14 ngày gần nhất.</p>
+              <p className="notice">Chưa có dữ liệu chuyên cần trong 14 ngày gần nhất.</p>
             )}
           </div>
         ) : (
@@ -170,7 +172,7 @@ export function AttendanceAnalyticsCard({
                     <span className="text-[var(--text-secondary)]">{row.className}</span>
                   </Link>
                   <span className="font-mono-num shrink-0 font-bold text-[var(--text-primary)]">
-                    {row.attendanceRate === null ? 'Chưa có dữ liệu' : `${number.format(row.attendanceRate)}%`}
+                    {formatAttendanceRate(row.attendanceSummary?.rate ?? null)}
                   </span>
                 </li>
               ))}

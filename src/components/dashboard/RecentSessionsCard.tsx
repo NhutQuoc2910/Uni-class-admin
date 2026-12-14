@@ -1,9 +1,8 @@
 import { QrCode } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { formatAttendanceRate, formatAttendanceRatio } from '../../lib/attendance'
 import { semesterSearchParams } from '../../lib/semesterFilter'
 import type { RecentSessionSummary } from '../../services/dashboardService'
-
-const number = new Intl.NumberFormat('vi-VN')
 
 function formatTime(iso: string): string {
   try {
@@ -59,10 +58,11 @@ export function RecentSessionsCard({ sessions, semesterId }: { sessions: RecentS
                   </div>
                   <div className="text-right shrink-0">
                     <div className="font-mono-num text-xs font-extrabold text-[var(--text-primary)]">
-                      {session.attendanceRate === null ? '—' : `${number.format(session.attendanceRate)}%`}
+                      <span className="sr-only">Tỷ lệ có mặt trong phiên </span>
+                      {formatAttendanceRate(session.attendanceRate)}
                     </div>
                     <div className="font-mono-num text-[11px] text-[var(--text-secondary)]">
-                      {number.format(session.presentCount)}/{number.format(session.expectedCount)}
+                      {formatAttendanceRatio(session.presentCount, session.expectedCount)}
                     </div>
                   </div>
                 </li>
