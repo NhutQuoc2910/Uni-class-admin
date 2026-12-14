@@ -31,7 +31,7 @@ export function ConfirmAction({ title, children, confirmLabel, error, recoveryMe
   }, [])
 
   return (
-    <dialog ref={dialogRef} className="confirm-dialog" aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={event => {
+    <dialog ref={dialogRef} className="confirm-dialog" aria-labelledby={titleId} aria-describedby={descriptionId} closedby={pending ? 'none' : undefined} onCancel={event => {
       event.preventDefault()
       if (!pending) onDismiss()
     }}>

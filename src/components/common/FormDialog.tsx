@@ -21,7 +21,7 @@ export function FormDialog({ title, pending, onDismiss, children }: {
   }, [])
 
   return (
-    <dialog ref={ref} className="confirm-dialog form-dialog" aria-labelledby={titleId} onCancel={event => {
+    <dialog ref={ref} className="confirm-dialog form-dialog" aria-labelledby={titleId} closedby={pending ? 'none' : undefined} onCancel={event => {
       event.preventDefault()
       if (!pending) onDismiss()
     }}>
