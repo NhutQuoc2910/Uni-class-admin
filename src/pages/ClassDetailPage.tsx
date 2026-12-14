@@ -3,6 +3,7 @@ import { Archive, ArrowLeft, BookOpen, CalendarClock, ClipboardList, Pencil, Rot
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { semesterSearchParams } from '../lib/semesterFilter'
+import { ClassAccountPicker, type AccountChoice } from '../components/classes/ClassAccountPicker'
 import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
 import { ClassForm } from '../components/classes/ClassForm'
 import { ClassMemberDialog } from '../components/classes/ClassMemberDialog'
@@ -12,7 +13,7 @@ import { QueryState } from '../components/common/QueryState'
 import { ClassDetailSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { Tabs } from '../components/common/Tabs'
-import { errorMessage, responseStatus } from '../services/api'
+import { errorMessage, responseCode, responseStatus } from '../services/api'
 import { archiveClass, deleteClass, getClassDetail, removeClassMember, restoreClass, type AdminClassMember } from '../services/classService'
 
 const number = new Intl.NumberFormat('vi-VN')
@@ -29,7 +30,8 @@ const DAY_NAMES: Record<number, string> = {
 type DetailTab = 'overview' | 'members' | 'schedules'
 type ClassDetailForm = typeof classFormWrite[keyof typeof classFormWrite]
 type Confirmation =
-  | { action: 'archive' | 'restore' | 'delete' }
+  | { action: 'archive' | 'delete' }
+  | { action: 'restore'; lecturerId?: string }
   | { action: 'remove'; member: AdminClassMember }
 
 const confirmationCopy = {
@@ -64,6 +66,8 @@ export function ClassDetailPage() {
 function ClassDetail({ id }: { id: string }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('overview')
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [replacementRequired, setReplacementRequired] = useState(false)
+  const [replacement, setReplacement] = useState<AccountChoice | null>(null)
   const [form, setForm] = useState<ClassDetailForm | null>(null)
   const [message, setMessage] = useState('')
   const navigate = useNavigate()
@@ -93,7 +97,7 @@ function ClassDetail({ id }: { id: string }) {
     send: (input, requestId) => {
       switch (input.action) {
         case 'archive': return archiveClass(id, requestId)
-        case 'restore': return restoreClass(id, requestId)
+        case 'restore': return input.lecturerId ? restoreClass(id, requestId, input.lecturerId) : restoreClass(id, requestId)
         case 'delete': return deleteClass(id, requestId)
         case 'remove': return removeClassMember(id, input.member.studentId, requestId)
       }
@@ -129,9 +133,12 @@ function ClassDetail({ id }: { id: string }) {
   const visibleForm = unresolvedForm ?? (course?.status === 'ACTIVE' && !detail.isError ? form : null)
   const reportSemesterId = semesterId ? course?.semesterId ?? semesterId : undefined
   const { uncertain, recoveryPending } = change
+  const choosingReplacement = confirmation?.action === 'restore' && replacementRequired
   const confirmationError = confirmation?.action === 'archive' && responseStatus(change.error) === 409
     ? 'Vui lòng nhờ giảng viên chốt phiên điểm danh đang mở trước khi lưu trữ lớp.'
-    : change.error
+    : choosingReplacement && responseCode(change.error) === 40918
+      ? 'Giảng viên đang phụ trách đã lưu trữ. Hãy chọn giảng viên đang hoạt động để khôi phục lớp.'
+      : change.error
       ? errorMessage(change.error)
       : ''
   const recoveryMessage = change.recoveryError ? errorMessage(change.recoveryError) : change.recoveryNotice
@@ -162,6 +169,8 @@ function ClassDetail({ id }: { id: string }) {
 
   function openConfirmation(next: Confirmation) {
     change.reset()
+    setReplacementRequired(false)
+    setReplacement(null)
     setMessage('')
     setConfirmation(next)
   }
@@ -498,9 +507,23 @@ function ClassDetail({ id }: { id: string }) {
                 recoveryMessage={recoveryMessage}
                 uncertain={uncertain}
                 pending={change.pending || recoveryPending}
-                onConfirm={() => change.submit(confirmation, () => {
-                  finishChange(confirmation.action, confirmationCopy[confirmation.action].done)
-                })}
+                confirmDisabled={choosingReplacement && !replacement}
+                controls={choosingReplacement && !uncertain && (
+                  <fieldset className="mt-3" disabled={change.pending || recoveryPending}>
+                    <ClassAccountPicker role="ROLE_LECTURER" value={replacement} onChange={setReplacement} />
+                  </fieldset>
+                )}
+                onConfirm={() => {
+                  const input = choosingReplacement && replacement
+                    ? { action: 'restore' as const, lecturerId: replacement.id }
+                    : confirmation
+                  change.submit(input, () => finishChange(input.action, confirmationCopy[input.action].done), error => {
+                    if (input.action === 'restore' && responseCode(error) === 40918) {
+                      setReplacement(null)
+                      setReplacementRequired(true)
+                    }
+                  })
+                }}
                 onDismiss={() => setConfirmation(null)}
                 onRefresh={refreshStatus}
                 onCancelRequest={cancelChange}

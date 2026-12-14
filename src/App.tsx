@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminLayout } from './components/layout/AdminLayout'
+import { AcademicUnitsPage } from './pages/AcademicUnitsPage'
 import { AcademicsPage } from './pages/AcademicsPage'
 import { AttendancePage } from './pages/AttendancePage'
 import { ClassDetailPage } from './pages/ClassDetailPage'
@@ -38,6 +39,7 @@ export function App() {
       <Route element={<AdminRoute />}>
         <Route index element={<DashboardPage />} />
         <Route path="users" element={<UsersPage />} />
+        <Route path="academic-units" element={<AcademicUnitsPage />} />
         <Route path="semesters" element={<SemestersPage />} />
         <Route path="classes" element={<ClassesPage />} />
         <Route path="classes/:id" element={<ClassDetailPage />} />

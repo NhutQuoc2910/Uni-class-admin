@@ -29,7 +29,8 @@ export function ClassAccountPicker({ role, value, onChange }: {
     enabled: ready,
     retry: false,
   })
-  const items = ready ? results.data?.items ?? [] : []
+  const items = ready ? results.data?.items.filter(item =>
+    item.role === role && (item.lifecycleStatus ?? item.status) === 'ACTIVE') ?? [] : []
 
   function close() {
     setDraft(null)

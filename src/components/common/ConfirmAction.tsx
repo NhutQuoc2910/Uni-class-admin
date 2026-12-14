@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
-export function ConfirmAction({ title, children, confirmLabel, error, recoveryMessage, pending, uncertain, onConfirm, onDismiss, onRefresh, onCancelRequest }: {
+export function ConfirmAction({ title, children, confirmLabel, error, recoveryMessage, pending, uncertain, controls, confirmDisabled, onConfirm, onDismiss, onRefresh, onCancelRequest }: {
   title: string
   children: ReactNode
   confirmLabel: string
@@ -8,6 +8,8 @@ export function ConfirmAction({ title, children, confirmLabel, error, recoveryMe
   recoveryMessage?: string
   pending?: boolean
   uncertain?: boolean
+  controls?: ReactNode
+  confirmDisabled?: boolean
   onConfirm: () => void
   onDismiss: () => void
   onRefresh?: () => void
@@ -39,6 +41,7 @@ export function ConfirmAction({ title, children, confirmLabel, error, recoveryMe
         {uncertain ? 'Chưa xác nhận được kết quả. Hãy tải lại trạng thái trước khi thực hiện tiếp.' : error}
       </p>}
       {recoveryMessage && <p className="error-text" role="status">{recoveryMessage}</p>}
+      {controls}
       <div className="dialog-actions">
         <button type="button" className="button secondary" disabled={pending} onClick={onDismiss}>Hủy</button>
         {uncertain ? (
@@ -52,7 +55,7 @@ export function ConfirmAction({ title, children, confirmLabel, error, recoveryMe
             )}
           </>
         ) : (
-          <button type="button" className="button primary" disabled={pending} onClick={onConfirm}>
+          <button type="button" className="button primary" disabled={pending || confirmDisabled} onClick={onConfirm}>
             {pending ? 'Đang xử lý…' : confirmLabel}
           </button>
         )}

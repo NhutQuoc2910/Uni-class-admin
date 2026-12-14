@@ -6,7 +6,7 @@ import { errorMessage } from '../services/api'
 import { loginAdmin } from '../services/authService'
 import { hasSessionExpired, setSession, useSession } from '../services/session'
 
-const ALLOWED_REDIRECT_PATH = /^\/(?:classes(?:\/[\w-]+)?|users|semesters|attendance|academics)?$/
+const ALLOWED_REDIRECT_PATH = /^\/(?:classes(?:\/[\w-]+)?|users|academic-units|semesters|attendance|academics)?$/
 
 function resolveSafeRedirect(from: unknown): string {
   if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.includes('\\')) {

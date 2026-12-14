@@ -99,9 +99,10 @@ export function archiveClass(id: string, requestId: string) {
   })
 }
 
-export function restoreClass(id: string, requestId: string) {
+export function restoreClass(id: string, requestId: string, lecturerId?: string) {
   return request<AdminClass>({
     method: 'PUT', url: `/admin/classes/${encodeURIComponent(id)}/restore`, headers: writeHeaders(requestId),
+    ...(lecturerId && { data: { lecturerId } }),
   })
 }
 

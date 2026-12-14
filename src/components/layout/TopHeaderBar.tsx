@@ -23,6 +23,9 @@ function resolveHeaderMeta(pathname: string, search: string): HeaderMeta {
       subtitle: 'Tra cứu hồ sơ sinh viên, giảng viên và trạng thái truy cập.',
     }
   }
+  if (pathname === '/academic-units') {
+    return { title: 'Danh mục học vụ', subtitle: 'Quản lý ngành học, khoa và bộ môn dùng khi cấp tài khoản.' }
+  }
   if (pathname === '/semesters') {
     return { title: 'Quản lý học kỳ', subtitle: 'Thiết lập thời gian học, đăng ký và lưu trữ.' }
   }

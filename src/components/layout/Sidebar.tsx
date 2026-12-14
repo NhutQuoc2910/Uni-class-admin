@@ -3,6 +3,7 @@ import {
   CalendarRange,
   ChevronDown,
   GraduationCap,
+  LibraryBig,
   LayoutGrid,
   LogOut,
   PanelLeftClose,
@@ -23,6 +24,7 @@ export const SIDEBAR_STORAGE_KEY = 'uniclass_admin_sidebar'
 const links = [
   { href: '/', label: 'Tổng quan', Icon: LayoutGrid },
   { href: '/users', label: 'Tài khoản', Icon: UsersRound },
+  { href: '/academic-units', label: 'Danh mục học vụ', Icon: LibraryBig },
   { href: '/semesters', label: 'Học kỳ', Icon: CalendarRange },
   { href: '/classes', label: 'Lớp học', Icon: School },
 ] as const

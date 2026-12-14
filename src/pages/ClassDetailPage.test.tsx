@@ -642,3 +642,35 @@ it('giữ bộ lọc của danh sách và dùng kỳ hiện tại của lớp kh
     'href', `/academics?tab=assignments&classId=one&semesterId=${SECOND_SEMESTER_ID}`,
   )
 })
+
+it('chỉ cho gửi lại yêu cầu khôi phục sau khi chọn giảng viên đang hoạt động', async () => {
+  const actor = userEvent.setup()
+  const archived = { ...info, status: 'ARCHIVED' } as const
+  vi.mocked(getClassDetail).mockResolvedValue(archived)
+  const failure = new AxiosError('Conflict')
+  failure.response = { status: 409, data: { code: 40918 } } as typeof failure.response
+  vi.mocked(restoreClass).mockRejectedValueOnce(failure).mockImplementationOnce(async () => {
+    const restored = { ...info, lecturerId: 'lecturer-new' }
+    vi.mocked(getClassDetail).mockResolvedValue(restored)
+    return restored
+  })
+  const lecturer = { id: 'lecturer-new', role: 'ROLE_LECTURER', fullName: 'Mai Lan',
+    email: 'mai@example.test', status: 'ACTIVE' } as const
+  vi.mocked(listUsers).mockResolvedValue({
+    page: 0, size: 20, totalElements: 2, items: [lecturer, { ...lecturer, id: 'locked', status: 'LOCKED' }],
+  })
+  renderDetail()
+  await actor.click(await screen.findByRole('button', { name: 'Khôi phục lớp' }))
+  await actor.click(screen.getByRole('button', { name: 'Xác nhận khôi phục' }))
+  const picker = await screen.findByRole('combobox', { name: 'Giảng viên phụ trách' })
+  const confirm = screen.getByRole('button', { name: 'Xác nhận khôi phục' })
+  expect(confirm).toBeDisabled()
+  await actor.type(picker, 'Mai')
+  await actor.click(await screen.findByRole('option', { name: /Mai Lan/ }))
+  await actor.click(confirm)
+  expect(await screen.findByText('Đã khôi phục lớp học.')).toBeInTheDocument()
+  const [first, second] = vi.mocked(restoreClass).mock.calls
+  expect(first).toEqual(['one', expect.any(String)])
+  expect(second).toEqual(['one', expect.any(String), 'lecturer-new'])
+  expect(first[1]).not.toBe(second[1])
+})
