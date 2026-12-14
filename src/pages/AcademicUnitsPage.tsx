@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ConfirmAction } from '../components/common/ConfirmAction'
+import { CustomSelect } from '../components/common/CustomSelect'
 import { FormDialog } from '../components/common/FormDialog'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
@@ -16,6 +17,7 @@ import { getSession } from '../services/session'
 import type { UserRole } from '../services/userService'
 
 const programs = ['Đại học chính quy', 'Đại học tài năng', 'Đại học liên kết quốc tế']
+  .map(program => ({ value: program, label: program }))
 
 function UnitForm({ unit, pending, uncertain, error, onSave, onDismiss, onRefresh }: {
   unit?: AcademicUnit
@@ -27,14 +29,16 @@ function UnitForm({ unit, pending, uncertain, error, onSave, onDismiss, onRefres
   onRefresh: () => void
 }) {
   const [role, setRole] = useState<UserRole>(unit?.role ?? 'ROLE_STUDENT')
+  const [educationProgram, setEducationProgram] = useState(unit?.educationProgram ?? '')
   const student = role === 'ROLE_STUDENT'
+  const missingProgram = student && !educationProgram
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (missingProgram) return
     const values = new FormData(event.currentTarget)
     const name = String(values.get('name') ?? '').trim()
     const facultyName = String(values.get('facultyName') ?? '').trim()
-    const educationProgram = String(values.get('educationProgram') ?? '')
     const fields: AcademicUnitInput = student ? { name, facultyName, educationProgram } : { name }
     onSave(role, fields)
   }
@@ -43,23 +47,23 @@ function UnitForm({ unit, pending, uncertain, error, onSave, onDismiss, onRefres
     <FormDialog title={unit ? 'Sửa danh mục' : 'Thêm danh mục'} pending={pending} onDismiss={onDismiss}>
       <form className="grid gap-3" onSubmit={submit}>
         <fieldset className="grid gap-3" disabled={pending || uncertain}>
-          {!unit && <label className="field">Loại danh mục
-            <select value={role} onChange={event => setRole(event.target.value as UserRole)}>
-              <option value="ROLE_STUDENT">Ngành sinh viên</option>
-              <option value="ROLE_LECTURER">Khoa hoặc bộ môn giảng viên</option>
-            </select>
-          </label>}
+          {!unit && <CustomSelect label="Loại danh mục" value={role}
+            disabled={pending || uncertain}
+            options={[
+              { value: 'ROLE_STUDENT', label: 'Ngành sinh viên' },
+              { value: 'ROLE_LECTURER', label: 'Khoa hoặc bộ môn giảng viên' },
+            ]}
+            onChange={value => {
+              setRole(value as UserRole)
+              setEducationProgram('')
+            }} />}
           <label className="field">{student ? 'Tên ngành' : 'Tên khoa hoặc bộ môn'}
             <input required name="name" maxLength={100} defaultValue={unit?.name ?? ''} />
           </label>
           {student && <>
             <label className="field">Khoa phụ trách<input required name="facultyName" maxLength={100} defaultValue={unit?.facultyName ?? ''} /></label>
-            <label className="field">Hệ đào tạo
-              <select required name="educationProgram" defaultValue={unit?.educationProgram ?? ''}>
-                <option value="">Chọn hệ đào tạo</option>
-                {programs.map(program => <option key={program}>{program}</option>)}
-              </select>
-            </label>
+            <CustomSelect label="Hệ đào tạo" value={educationProgram} options={programs}
+              placeholder="Chọn hệ đào tạo" onChange={setEducationProgram} disabled={pending || uncertain} required />
           </>}
         </fieldset>
         {error && <p className="error-text" role="alert">{error}</p>}
@@ -67,7 +71,7 @@ function UnitForm({ unit, pending, uncertain, error, onSave, onDismiss, onRefres
           <button type="button" className="button secondary" disabled={pending} onClick={onDismiss}>Đóng</button>
           {uncertain
             ? <button type="button" className="button primary" disabled={pending} onClick={onRefresh}>Tải lại danh mục</button>
-            : <button type="submit" className="button primary" disabled={pending}>{pending ? 'Đang lưu…' : 'Lưu danh mục'}</button>}
+            : <button type="submit" className="button primary" disabled={pending || missingProgram}>{pending ? 'Đang lưu…' : 'Lưu danh mục'}</button>}
         </div>
       </form>
     </FormDialog>
@@ -170,20 +174,20 @@ export function AcademicUnitsPage() {
       {message && <p className="success-notice" role="status">{message}</p>}
       <section className="bento-card overflow-hidden" aria-label="Danh mục ngành và đơn vị">
         <div className="filters">
-          <label className="field">Vai trò
-            <select value={role} onChange={event => { setRole(event.target.value as UserRole | ''); setPage(0) }}>
-              <option value="">Tất cả vai trò</option>
-              <option value="ROLE_STUDENT">Sinh viên</option>
-              <option value="ROLE_LECTURER">Giảng viên</option>
-            </select>
-          </label>
-          <label className="field">Trạng thái
-            <select value={status} onChange={event => { setStatus(event.target.value as AcademicUnitStatus | ''); setPage(0) }}>
-              <option value="">Tất cả trạng thái</option>
-              <option value="ACTIVE">Đang sử dụng</option>
-              <option value="ARCHIVED">Ngừng sử dụng</option>
-            </select>
-          </label>
+          <CustomSelect label="Vai trò" value={role}
+            options={[
+              { value: '', label: 'Tất cả vai trò' },
+              { value: 'ROLE_STUDENT', label: 'Sinh viên' },
+              { value: 'ROLE_LECTURER', label: 'Giảng viên' },
+            ]}
+            onChange={value => { setRole(value as UserRole | ''); setPage(0) }} />
+          <CustomSelect label="Trạng thái" value={status}
+            options={[
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'ACTIVE', label: 'Đang sử dụng' },
+              { value: 'ARCHIVED', label: 'Ngừng sử dụng' },
+            ]}
+            onChange={value => { setStatus(value as AcademicUnitStatus | ''); setPage(0) }} />
           <button className="button primary ml-auto" type="button" disabled={pending} onClick={() => open({ kind: 'create' })}>
             <Plus size={16} aria-hidden="true" /> Thêm danh mục
           </button>

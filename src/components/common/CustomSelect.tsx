@@ -25,6 +25,7 @@ export function CustomSelect({
   disabled = false,
   className = '',
   menuAlign = 'left',
+  required,
 }: {
   label: string
   value: string | undefined
@@ -35,8 +36,13 @@ export function CustomSelect({
   disabled?: boolean
   className?: string
   menuAlign?: 'left' | 'right'
+  required?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [menuHost, setMenuHost] = useState<HTMLElement | null>(null)
+  const open = menuHost !== null
+  const insideDialog = menuHost?.tagName === 'DIALOG'
+  const usePopover = insideDialog && typeof menuHost.showPopover === 'function'
+  const inlineMenu = insideDialog && !usePopover
   const [activeIndex, setActiveIndex] = useState(0)
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
 
@@ -52,7 +58,10 @@ export function CustomSelect({
   const selectedLabel = matchingIndex < 0 && placeholder ? placeholder : options[selectedIndex]?.label
 
   useLayoutEffect(() => {
-    if (!open || !triggerRef.current) return
+    if (!open || inlineMenu || !triggerRef.current) return
+
+    const menu = menuRef.current
+    if (usePopover && menu && !menu.matches(':popover-open')) menu.showPopover()
 
     const updatePosition = () => {
       const trigger = triggerRef.current
@@ -70,6 +79,7 @@ export function CustomSelect({
 
       setMenuStyle({
         position: 'fixed',
+        inset: 'auto',
         left,
         width,
         zIndex: 80,
@@ -86,7 +96,7 @@ export function CustomSelect({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [open, menuAlign])
+  }, [open, inlineMenu, usePopover, menuAlign])
 
   useEffect(() => {
     if (!open) return
@@ -95,7 +105,7 @@ export function CustomSelect({
       const target = event.target as Node | null
       if (!target) return
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
-      setOpen(false)
+      setMenuHost(null)
     }
 
     document.addEventListener('mousedown', handlePointerDown)
@@ -105,14 +115,14 @@ export function CustomSelect({
   function openMenu(initialIndex = selectedIndex) {
     if (disabled || options.length === 0) return
     setActiveIndex(Math.max(0, Math.min(initialIndex, options.length - 1)))
-    setOpen(true)
+    setMenuHost(triggerRef.current?.closest('dialog') ?? document.body)
   }
 
   function selectIndex(index: number) {
     const chosen = options[index]
     if (!chosen) return
     onChange(chosen.value)
-    setOpen(false)
+    setMenuHost(null)
     triggerRef.current?.focus()
   }
 
@@ -144,10 +154,10 @@ export function CustomSelect({
       selectIndex(activeIndex)
     } else if (event.key === 'Escape') {
       event.preventDefault()
-      setOpen(false)
+      setMenuHost(null)
       triggerRef.current?.focus()
     } else if (event.key === 'Tab') {
-      setOpen(false)
+      setMenuHost(null)
     }
   }
 
@@ -159,12 +169,13 @@ export function CustomSelect({
       role="combobox"
       aria-haspopup="listbox"
       aria-expanded={open}
+      aria-required={required}
       aria-controls={listboxId}
       aria-labelledby={labelId}
       aria-activedescendant={open && options[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined}
       disabled={disabled}
       className="custom-select-trigger"
-      onClick={() => (open ? setOpen(false) : openMenu(selectedIndex))}
+      onClick={() => (open ? setMenuHost(null) : openMenu(selectedIndex))}
       onKeyDown={handleTriggerKeyDown}
     >
       <span className="truncate">{selectedLabel ?? '—'}</span>
@@ -172,42 +183,41 @@ export function CustomSelect({
     </button>
   )
 
-  const menu =
-    open && typeof document !== 'undefined'
-      ? createPortal(
-          <ul
-            ref={menuRef}
-            id={listboxId}
-            role="listbox"
-            aria-labelledby={labelId}
-            className="custom-select-menu"
-            style={menuStyle}
+  const menuContent = open && (
+    <ul
+      ref={menuRef}
+      id={listboxId}
+      role="listbox"
+      aria-labelledby={labelId}
+      className="custom-select-menu"
+      style={inlineMenu ? undefined : menuStyle}
+      popover={usePopover ? 'manual' : undefined}
+    >
+      {options.map((option, index) => {
+        const isSelected = option.value === value
+        return (
+          <li
+            key={`${option.value}-${index}`}
+            id={`${listboxId}-opt-${index}`}
+            role="option"
+            aria-selected={isSelected}
+            data-active={index === activeIndex ? 'true' : 'false'}
+            className="custom-select-option"
+            onMouseEnter={() => setActiveIndex(index)}
+            onMouseDown={event => {
+              event.preventDefault()
+              selectIndex(index)
+            }}
           >
-            {options.map((option, index) => {
-              const isSelected = option.value === value
-              return (
-                <li
-                  key={`${option.value}-${index}`}
-                  id={`${listboxId}-opt-${index}`}
-                  role="option"
-                  aria-selected={isSelected}
-                  data-active={index === activeIndex ? 'true' : 'false'}
-                  className="custom-select-option"
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseDown={event => {
-                    event.preventDefault()
-                    selectIndex(index)
-                  }}
-                >
-                  <span className="truncate">{option.label}</span>
-                  {isSelected && <Check size={15} className="shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />}
-                </li>
-              )
-            })}
-          </ul>,
-          document.body,
+            <span className="truncate">{option.label}</span>
+            {isSelected && <Check size={15} className="shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />}
+          </li>
         )
-      : null
+      })}
+    </ul>
+  )
+  // A modal dialog makes outside elements inert. Keep its listbox inside the dialog's top layer.
+  const menu = menuHost && !inlineMenu ? createPortal(menuContent, menuHost) : menuContent
 
   if (inline) {
     return (

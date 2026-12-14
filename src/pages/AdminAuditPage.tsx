@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { CustomSelect } from '../components/common/CustomSelect'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
 import { TableSkeleton } from '../components/common/Skeleton'
@@ -25,6 +26,16 @@ const actions = {
   ADD_MEMBER: 'Thêm thành viên',
   REMOVE_MEMBER: 'Gỡ thành viên',
 }
+
+const resourceOptions = [
+  { value: '', label: 'Tất cả loại dữ liệu' },
+  ...Object.entries(resources).map(([value, label]) => ({ value, label })),
+]
+
+const actionOptions = [
+  { value: '', label: 'Tất cả hành động' },
+  ...Object.entries(actions).map(([value, label]) => ({ value, label })),
+]
 
 const changedFields = {
   academicDegree: 'Học vị',
@@ -56,6 +67,8 @@ function label(labels: Record<string, string>, value: string) {
 
 export function AdminAuditPage() {
   const [filters, setFilters] = useState<AdminAuditFilters>({ page: 0 })
+  const [resourceType, setResourceType] = useState('')
+  const [action, setAction] = useState('')
   const [error, setError] = useState('')
   const events = useQuery({
     queryKey: ['audit-events', filters],
@@ -67,8 +80,6 @@ export function AdminAuditPage() {
     const form = new FormData(event.currentTarget)
     const fromLocal = String(form.get('from') ?? '')
     const toLocal = String(form.get('to') ?? '')
-    const resourceType = String(form.get('resourceType') ?? '') || undefined
-    const action = String(form.get('action') ?? '') || undefined
     const actorId = String(form.get('actorId') ?? '').trim() || undefined
     let from: string | undefined
     let to: string | undefined
@@ -88,7 +99,7 @@ export function AdminAuditPage() {
       return
     }
     setError('')
-    setFilters({ from, to, resourceType, action, actorId, page: 0 })
+    setFilters({ from, to, resourceType: resourceType || undefined, action: action || undefined, actorId, page: 0 })
   }
 
   return (
@@ -97,18 +108,8 @@ export function AdminAuditPage() {
         <form className="filters" onSubmit={apply}>
           <label className="field">Từ giờ Việt Nam<input type="datetime-local" name="from" /></label>
           <label className="field">Đến giờ Việt Nam<input type="datetime-local" name="to" /></label>
-          <label className="field">Loại dữ liệu
-            <select name="resourceType">
-              <option value="">Tất cả loại dữ liệu</option>
-              {Object.entries(resources).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-            </select>
-          </label>
-          <label className="field">Hành động
-            <select name="action">
-              <option value="">Tất cả hành động</option>
-              {Object.entries(actions).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-            </select>
-          </label>
+          <CustomSelect label="Loại dữ liệu" value={resourceType} options={resourceOptions} onChange={setResourceType} />
+          <CustomSelect label="Hành động" value={action} options={actionOptions} onChange={setAction} />
           <label className="field search-field">ID người thao tác<input name="actorId" placeholder="UUID tài khoản quản trị" /></label>
           <button className="button secondary" type="submit">Áp dụng</button>
         </form>

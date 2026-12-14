@@ -22,12 +22,17 @@ it('lọc theo giờ Việt Nam, hiển thị metadata và cho tải trang tiế
   expect(screen.getByText('Họ tên')).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Từ giờ Việt Nam'), { target: { value: '2026-12-14T08:00' } })
   fireEvent.change(screen.getByLabelText('Đến giờ Việt Nam'), { target: { value: '2026-12-14T09:00' } })
-  await actor.selectOptions(screen.getByLabelText('Loại dữ liệu'), 'USER')
+  await actor.click(screen.getByRole('combobox', { name: 'Loại dữ liệu' }))
+  await actor.click(screen.getByRole('option', { name: 'Tài khoản' }))
+  await actor.click(screen.getByRole('combobox', { name: 'Hành động' }))
+  await actor.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+  expect(screen.getByRole('combobox', { name: 'Hành động' })).toHaveTextContent('Cập nhật')
+  expect(listAuditEvents).toHaveBeenCalledTimes(1)
   await actor.click(screen.getByRole('button', { name: 'Áp dụng' }))
   await waitFor(() => expect(listAuditEvents).toHaveBeenLastCalledWith(expect.objectContaining({
-    from: '2026-12-14T01:00:00.000Z', to: '2026-12-14T02:00:00.000Z', resourceType: 'USER', page: 0,
+    from: '2026-12-14T01:00:00.000Z', to: '2026-12-14T02:00:00.000Z', resourceType: 'USER', action: 'UPDATE', page: 0,
   }), expect.anything()))
   await actor.click(await screen.findByRole('button', { name: 'Trang sau' }))
   expect(await screen.findByText('Chưa có sự kiện phù hợp.')).toBeInTheDocument()
-  expect(listAuditEvents).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, resourceType: 'USER' }), expect.anything())
+  expect(listAuditEvents).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, resourceType: 'USER', action: 'UPDATE' }), expect.anything())
 })
