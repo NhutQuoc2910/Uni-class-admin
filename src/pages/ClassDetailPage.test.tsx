@@ -91,7 +91,8 @@ const info: AdminClassDetail = {
   },
 }
 
-vi.mock('../services/classService', () => ({
+vi.mock('../services/classService', async importOriginal => ({
+  ...await importOriginal<typeof import('../services/classService')>(),
   addClassMember: vi.fn(),
   archiveClass: vi.fn(),
   cancelClassWrite: vi.fn(),
@@ -106,6 +107,9 @@ vi.mock('../services/userService', () => ({ listUsers: vi.fn() }))
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.spyOn(api, 'request').mockResolvedValue({
+    data: { success: true, data: { items: [], page: 0, size: 20, totalElements: 0 } },
+  })
   setSession({
     token: 'local-session',
     user: { id: 'admin', email: 'admin@uniclass.app', fullName: 'Quản trị', role: 'ROLE_ADMIN' },
@@ -673,4 +677,49 @@ it('chỉ cho gửi lại yêu cầu khôi phục sau khi chọn giảng viên �
   expect(first).toEqual(['one', expect.any(String)])
   expect(second).toEqual(['one', expect.any(String), 'lecturer-new'])
   expect(first[1]).not.toBe(second[1])
+})
+
+it('cho tra cứu lịch ngoại lệ và lọc, phân trang điểm đã công bố của lớp lưu trữ', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(getClassDetail).mockResolvedValue({ ...info, status: 'ARCHIVED' })
+  const visited: Array<{ url?: string; params: unknown }> = []
+  vi.spyOn(api, 'request').mockImplementation(async config => {
+    const params = config.params as { page: number; q?: string }
+    visited.push({ url: config.url, params })
+    if (config.url?.endsWith('/schedule-exceptions')) {
+      const { page } = params
+      return { data: { success: true, data: { page, size: 1, totalElements: 2, items: [{
+        id: 'exception-' + page, originalDate: '2026-12-10', occurrenceDate: page ? null : '2026-12-12',
+        exceptionType: page ? 'CANCELLED' : 'MAKEUP', room: 'B3.14',
+        startTime: '08:00:00', endTime: '09:30:00', reason: 'Thông tin buổi học',
+      }] } } }
+    }
+    const { page, q } = params
+    return { data: { success: true, data: { page, size: 1, totalElements: q ? 2 : 1, items: [{
+      assignmentId: 'a1', assignmentTitle: 'Bài thực hành', studentId: 'student-' + page, studentCode: '24667788',
+      fullName: page ? 'Trần Bình' : 'Nguyễn An', score: page ? 8.5 : 0,
+      feedback: 'Nhận xét đã công bố', submittedAt: '2026-12-09T10:00:00Z',
+    }] } } }
+  })
+
+  renderDetail()
+  await actor.click(await screen.findByRole('tab', { name: /Lịch học & Học vụ/i }))
+  const schedules = within(screen.getByRole('region', { name: 'Lịch ngoại lệ đã công bố' }))
+  const grades = within(screen.getByRole('region', { name: 'Điểm đã công bố' }))
+  expect(await schedules.findByText('Học bù')).toBeInTheDocument()
+  expect(schedules.getByText('12/12/2026')).toBeInTheDocument()
+  await actor.click(schedules.getByRole('button', { name: 'Trang sau' }))
+  expect(await schedules.findByText('Nghỉ học')).toBeInTheDocument()
+
+  expect(await grades.findByText('Nguyễn An')).toBeInTheDocument()
+  expect(grades.getByText('0')).toBeInTheDocument()
+  await actor.type(grades.getByLabelText('Tìm theo tên hoặc MSSV'), '24667788')
+  await actor.click(grades.getByRole('button', { name: 'Tìm kiếm' }))
+  await actor.click(await grades.findByRole('button', { name: 'Trang sau' }))
+  expect(await grades.findByText('Trần Bình')).toBeInTheDocument()
+  expect(grades.getByText('Nhận xét đã công bố')).toBeInTheDocument()
+  expect(grades.getByText('09/12/2026 17:00')).toBeInTheDocument()
+  expect(grades.queryByRole('button', { name: /chấm|sửa|xóa/i })).not.toBeInTheDocument()
+  expect(visited).toContainEqual({ url: '/admin/classes/one/schedule-exceptions', params: { page: 1 } })
+  expect(visited).toContainEqual({ url: '/admin/classes/one/published-grades', params: { page: 1, q: '24667788' } })
 })

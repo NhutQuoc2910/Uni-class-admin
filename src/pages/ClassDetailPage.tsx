@@ -6,6 +6,7 @@ import { semesterSearchParams } from '../lib/semesterFilter'
 import { ClassAccountPicker, type AccountChoice } from '../components/classes/ClassAccountPicker'
 import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
 import { ClassForm } from '../components/classes/ClassForm'
+import { ClassLearningReadView } from '../components/classes/ClassLearningReadView'
 import { ClassMemberDialog } from '../components/classes/ClassMemberDialog'
 import { classFormWrite, isUnresolvedClassWrite, useClassWrite } from '../components/classes/useClassWrite'
 import { ConfirmAction } from '../components/common/ConfirmAction'
@@ -495,6 +496,7 @@ function ClassDetail({ id }: { id: string }) {
                       </div>
                     )}
                   </section>
+                  <ClassLearningReadView classId={id} />
                 </div>
               )}
             </Tabs>
