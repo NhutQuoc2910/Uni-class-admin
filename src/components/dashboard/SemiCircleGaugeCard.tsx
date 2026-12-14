@@ -1,20 +1,18 @@
 import { Activity } from 'lucide-react'
+import { formatAttendanceCount, formatAttendanceRate, type AttendanceSummary } from '../../lib/attendance'
 
 const number = new Intl.NumberFormat('vi-VN')
 
 export function SemiCircleGaugeCard({
-  rate,
-  presentCount,
-  expectedCount,
+  summary,
   closedSessionCount,
   openSessionCount,
 }: {
-  rate: number | null
-  presentCount: number
-  expectedCount: number
+  summary?: AttendanceSummary | null
   closedSessionCount: number
   openSessionCount: number
 }) {
+  const rate = summary?.rate ?? null
   const clamped = rate === null ? 0 : Math.max(0, Math.min(100, rate))
   const arcLength = Math.PI * 56
   const dashOffset = arcLength * (1 - clamped / 100)
@@ -38,19 +36,19 @@ export function SemiCircleGaugeCard({
       <div className="flex items-center justify-between gap-4 min-w-0">
         <div className="grid grid-cols-2 gap-2 flex-1 min-w-0">
           <div className="bento-inset p-2.5">
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">Lượt dự kiến</div>
+            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">Lượt ở buổi đã học</div>
             <div className="font-mono-num mt-0.5 text-sm font-extrabold text-[var(--text-primary)]">
-              {number.format(expectedCount)}
+              {formatAttendanceCount(summary?.expectedCount)}
             </div>
           </div>
           <div className="bento-inset p-2.5">
             <div className="text-[11px] font-semibold text-[var(--text-secondary)]">Lượt có mặt</div>
             <div className="font-mono-num mt-0.5 text-sm font-extrabold text-[var(--text-primary)]">
-              {number.format(presentCount)}
+              {formatAttendanceCount(summary?.presentCount)}
             </div>
           </div>
           <div className="col-span-2 text-xs text-[var(--text-secondary)]">
-            Tính trên <b className="font-mono-num text-[var(--text-primary)]">{number.format(closedSessionCount)}</b> phiên đã chốt
+            <b className="font-mono-num text-[var(--text-primary)]">{number.format(closedSessionCount)}</b> phiên đã chốt
           </div>
         </div>
 
@@ -77,7 +75,7 @@ export function SemiCircleGaugeCard({
             )}
           </svg>
           <span className="font-mono-num absolute bottom-1 text-xl font-extrabold text-[var(--text-primary)]">
-            {rate === null ? '—' : `${number.format(rate)}%`}
+            {formatAttendanceRate(rate)}
           </span>
         </div>
       </div>

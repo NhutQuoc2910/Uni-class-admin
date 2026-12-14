@@ -11,6 +11,7 @@ import {
 } from '../services/classService'
 import { setSession } from '../services/session'
 import { listUsers } from '../services/userService'
+import { classAttendanceSummary, studentAttendanceSummary } from '../test/attendanceFixtures'
 import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID } from '../test/semesterFixtures'
 import { ClassDetailPage } from './ClassDetailPage'
 
@@ -66,7 +67,8 @@ const info: AdminClassDetail = {
       presentCount: 4,
       eligibleSessionCount: 5,
       absenceRate: 20.0,
-      absenceWarning: false,
+      absenceWarning: true,
+      attendanceSummary: studentAttendanceSummary,
     },
     {
       studentId: 'st-2',
@@ -77,17 +79,29 @@ const info: AdminClassDetail = {
       presentCount: 7999,
       eligibleSessionCount: 10000,
       absenceRate: 20.0,
-      absenceWarning: true,
+      absenceWarning: false,
+      attendanceSummary: {
+        ...studentAttendanceSummary,
+        plannedLessonCount: 504,
+        completedLessonCount: 300,
+        closedSessionCount: 275,
+        presentCount: 171,
+        expectedCount: 300,
+        recordedAbsentCount: 101,
+        plannedExpectedCount: 504,
+        rate: 57,
+      },
     },
   ],
   attendance: {
     classId: 'one',
     classCode: 'NT118',
     className: 'Phát triển ứng dụng',
-    closedSessionCount: 1,
+    closedSessionCount: 5,
     presentCount: 1,
     expectedCount: 2,
     attendanceRate: 50,
+    attendanceSummary: classAttendanceSummary,
   },
 }
 
@@ -152,6 +166,22 @@ it('giữ trạng thái hoạt động khi vẫn còn phiên mở', async () => 
   expect(screen.getByText('Đang hoạt động')).toBeInTheDocument()
 })
 
+it.each([
+  ['đã học chưa điểm danh', { ...classAttendanceSummary, presentCount: 0, closedSessionCount: 0, rate: 0 }, '0%'],
+  ['chưa có buổi đã học', { ...classAttendanceSummary, presentCount: 0, expectedCount: 0, completedLessonCount: 0, closedSessionCount: 0, rate: null }, '—'],
+  ['API cũ', undefined, '—'],
+] as const)('hiển thị chuyên cần lớp khi %s', async (_scenario, attendanceSummary, expected) => {
+  vi.mocked(getClassDetail).mockResolvedValue({
+    ...info,
+    attendance: { ...info.attendance, attendanceSummary },
+  })
+
+  renderDetail()
+
+  const attendance = within(await screen.findByRole('region', { name: 'Chuyên cần' }))
+  expect(attendance.getByText('Tỷ lệ chuyên cần').nextElementSibling).toHaveTextContent(expected)
+})
+
 it('hiển thị skeleton, tab thành viên cảnh báo vắng > 20% và lịch học 1..7 sang T2..CN', async () => {
   const actor = userEvent.setup()
   let resolveDetail!: (value: AdminClassDetail) => void
@@ -163,12 +193,22 @@ it('hiển thị skeleton, tab thành viên cảnh báo vắng > 20% và lịch 
   resolveDetail(info)
 
   expect(await screen.findByText('NT118X')).toBeInTheDocument()
-  expect(screen.getByText('50%')).toBeInTheDocument()
+  const attendance = within(screen.getByRole('region', { name: 'Chuyên cần' }))
+  expect(attendance.getByText('57,1%')).toBeVisible()
+  expect(attendance.getByText('140')).toBeVisible()
+  expect(attendance.getByText('80')).toBeVisible()
+  expect(attendance.getByText('5')).toBeVisible()
 
   await actor.click(screen.getByRole('tab', { name: /Thành viên/i }))
-  expect(screen.getByText('Trần Bình')).toBeInTheDocument()
-  expect(screen.getByText(/Vắng > 20%/)).toBeInTheDocument()
-  expect(screen.getByText(/2\.001\/10\.000|2001\/10000/)).toBeInTheDocument()
+  const exact = within(screen.getByRole('row', { name: /Nguyễn An/ }))
+  expect(exact.getByText('57,1%')).toBeVisible()
+  expect(exact.getByText('4/7')).toBeVisible()
+  expect(exact.getByText('20%')).toBeVisible()
+  expect(exact.queryByText(/Vắng > 20%/)).not.toBeInTheDocument()
+
+  const warned = within(screen.getByRole('row', { name: /Trần Bình/ }))
+  expect(warned.getByText('20%')).toBeVisible()
+  expect(warned.getByText('Vắng > 20% (101/504)')).toBeVisible()
 
   await actor.click(screen.getByRole('tab', { name: /Lịch học & Học vụ/i }))
   expect(screen.getByText('Thứ 2')).toBeInTheDocument()

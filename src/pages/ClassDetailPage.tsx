@@ -2,6 +2,7 @@ import { useMutationState, useQuery } from '@tanstack/react-query'
 import { Archive, ArrowLeft, BookOpen, CalendarClock, ClipboardList, Pencil, RotateCcw, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { formatAttendanceCount, formatAttendanceRate, formatAttendanceRatio, formatRecordedAbsence } from '../lib/attendance'
 import { semesterSearchParams } from '../lib/semesterFilter'
 import { ClassAccountPicker, type AccountChoice } from '../components/classes/ClassAccountPicker'
 import { ClassEnrollmentBadge } from '../components/classes/ClassEnrollmentBadge'
@@ -187,6 +188,7 @@ function ClassDetail({ id }: { id: string }) {
   }
 
   const members = course?.members ?? []
+  const attendance = course?.attendance.attendanceSummary
   const schedules = course?.schedules ?? []
 
   return (
@@ -322,11 +324,9 @@ function ClassDetail({ id }: { id: string }) {
                     <h3 className="mb-3">Chuyên cần lớp học</h3>
                     <dl className="grid grid-cols-2 md:grid-cols-4 gap-3">
                       <div className="bento-inset p-3">
-                        <dt className="text-xs text-[var(--text-secondary)]">Tỷ lệ có mặt</dt>
+                        <dt className="text-xs text-[var(--text-secondary)]">Tỷ lệ chuyên cần</dt>
                         <dd className="font-mono-num mt-1 text-lg font-extrabold text-[var(--text-primary)]">
-                          {course.attendance.attendanceRate === null
-                            ? 'Chưa có dữ liệu'
-                            : `${number.format(course.attendance.attendanceRate)}%`}
+                          {formatAttendanceRate(attendance?.rate ?? null)}
                         </dd>
                       </div>
                       <div className="bento-inset p-3">
@@ -338,13 +338,13 @@ function ClassDetail({ id }: { id: string }) {
                       <div className="bento-inset p-3">
                         <dt className="text-xs text-[var(--text-secondary)]">Lượt có mặt</dt>
                         <dd className="font-mono-num mt-1 text-lg font-extrabold text-[var(--text-primary)]">
-                          {number.format(course.attendance.presentCount)}
+                          {formatAttendanceCount(attendance?.presentCount)}
                         </dd>
                       </div>
                       <div className="bento-inset p-3">
-                        <dt className="text-xs text-[var(--text-secondary)]">Lượt dự kiến</dt>
+                        <dt className="text-xs text-[var(--text-secondary)]">Lượt ở buổi đã học</dt>
                         <dd className="font-mono-num mt-1 text-lg font-extrabold text-[var(--text-primary)]">
-                          {number.format(course.attendance.expectedCount)}
+                          {formatAttendanceCount(attendance?.expectedCount)}
                         </dd>
                       </div>
                     </dl>
@@ -372,14 +372,15 @@ function ClassDetail({ id }: { id: string }) {
                             <th scope="col">Sinh viên</th>
                             <th scope="col">MSSV</th>
                             <th scope="col">Ngày tham gia</th>
-                            <th scope="col">Có mặt</th>
+                            <th scope="col">Chuyên cần</th>
                             <th scope="col">Tỷ lệ vắng</th>
                             {course.status === 'ACTIVE' && <th scope="col">Thao tác</th>}
                           </tr>
                         </thead>
                         <tbody>
                           {members.map(member => {
-                            const absentCount = Math.max(0, member.eligibleSessionCount - member.presentCount)
+                            const summary = member.attendanceSummary
+                            const absence = formatRecordedAbsence(summary)
                             return (
                               <tr key={member.studentId}>
                                 <th scope="row">
@@ -389,16 +390,21 @@ function ClassDetail({ id }: { id: string }) {
                                 <td className="font-mono-num cell-nowrap">{member.studentCode || '—'}</td>
                                 <td className="font-mono-num cell-nowrap">{formatDate(member.joinedAt)}</td>
                                 <td className="font-mono-num cell-nowrap">
-                                  {number.format(member.presentCount)}/{number.format(member.eligibleSessionCount)}
+                                  <div className="font-bold">{formatAttendanceRate(summary?.rate ?? null)}</div>
+                                  {summary && summary.expectedCount > 0 && (
+                                    <div className="text-xs text-[var(--text-secondary)]">
+                                      {formatAttendanceRatio(summary.presentCount, summary.expectedCount)}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="cell-nowrap">
                                   <div className="flex items-center gap-2">
                                     <span className="font-mono-num font-bold">
-                                      {member.absenceRate === null ? '—' : `${number.format(member.absenceRate)}%`}
+                                      {absence.rate}
                                     </span>
-                                    {member.absenceWarning && (
+                                    {absence.exceedsThreshold && (
                                       <span className="status-badge locked font-mono-num">
-                                        Vắng &gt; 20% ({number.format(absentCount)}/{number.format(member.eligibleSessionCount)})
+                                        Vắng &gt; 20% ({absence.ratio})
                                       </span>
                                     )}
                                   </div>

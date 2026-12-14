@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getAttendanceByClass, getOverview, type AdminOverview } from '../services/dashboardService'
+import { classAttendanceSummary } from '../test/attendanceFixtures'
 import { DashboardPage } from './DashboardPage'
 import { listSemesters } from '../services/semesterService'
 import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
@@ -46,7 +47,8 @@ const sampleOverview: AdminOverview = {
   overallAttendanceRate: 84.5,
   overallPresentCount: 169,
   overallExpectedCount: 200,
-  closedSessionCount: 8,
+  closedSessionCount: 5,
+  attendanceSummary: classAttendanceSummary,
   openSessionCount: 1,
   attendanceTrend: [
     { date: '2026-11-29', sessionCount: 1, presentCount: 18, expectedCount: 20, attendanceRate: 90.0 },
@@ -92,6 +94,7 @@ const sampleOverview: AdminOverview = {
       expectedCount: 10000,
       attendanceRate: 80.0,
       absenceRate: 20.0,
+      attendanceSummary: classAttendanceSummary,
     },
   ],
 }
@@ -138,7 +141,7 @@ it('hiển thị số liệu và trạng thái chưa có chuyên cần theo lớ
   renderDashboard()
 
   expect(await screen.findByText('12')).toBeInTheDocument()
-  expect(await screen.findByText('Chưa có dữ liệu')).toBeInTheDocument()
+  expect(await screen.findByText('—')).toBeInTheDocument()
   expect(screen.getAllByRole('link', { name: /NT118/ })[0]).toHaveAttribute('href', '/classes/one')
   expect(getOverview).toHaveBeenCalled()
   expect(getAttendanceByClass).toHaveBeenCalledWith({ semesterId: undefined, page: 0, size: 10 }, expect.any(AbortSignal))
@@ -153,7 +156,14 @@ it('hiển thị DashboardSkeleton khi đang tải và render đầy đủ Bento
 
   resolveOverview(sampleOverview)
 
-  expect(await screen.findByText('84,5%')).toBeInTheDocument()
+  expect(await screen.findByText('57,1%')).toBeInTheDocument()
+  const gauge = within(screen.getByRole('heading', { name: 'Chuyên cần toàn trường' }).closest('article')!)
+  expect(gauge.getByText('140')).toBeVisible()
+  expect(gauge.getByText('80')).toBeVisible()
+  expect(gauge.getByText('5')).toBeVisible()
+  expect(gauge.queryByText(/Tính trên/)).not.toBeInTheDocument()
+  expect(screen.getByText('90%')).toBeVisible()
+  expect(screen.getByText('18/20')).toBeVisible()
   expect(screen.getByText('75%')).toBeInTheDocument()
   expect(screen.getByText('80%')).toBeInTheDocument()
   expect(screen.getByText(/1 bài chờ chấm/)).toBeInTheDocument()
@@ -165,9 +175,116 @@ it('hiển thị DashboardSkeleton khi đang tải và render đầy đủ Bento
     expect(screen.getByText(label)).toBeInTheDocument()
   }
 
-  // Low attendance alert showing raw ratio 2001/10000 alongside rounded 20%
   expect(screen.getByRole('link', { name: /SE104/ })).toHaveAttribute('href', '/classes/two')
-  expect(screen.getByText(/2\.001\/10\.000|2001\/10000/)).toBeInTheDocument()
+  expect(screen.getByText('Vắng 20,5%')).toBeVisible()
+  expect(screen.getByText(/Vắng 41\/200 lượt/)).toBeVisible()
+})
+
+it('dùng ngày học đã đổi lịch và thể hiện buổi chưa điểm danh trên xu hướng', async () => {
+  const makeupDay = {
+    date: '2026-11-30',
+    sessionCount: 0,
+    presentCount: 0,
+    expectedCount: 0,
+    attendanceRate: null,
+    attendanceSummary: {
+      plannedLessonCount: 1,
+      completedLessonCount: 1,
+      closedSessionCount: 0,
+      presentCount: 0,
+      expectedCount: 20,
+      recordedAbsentCount: 0,
+      plannedExpectedCount: 20,
+      rate: 0,
+    },
+  }
+  vi.mocked(getOverview).mockResolvedValue({
+    ...sampleOverview,
+    attendanceTrend: [makeupDay],
+  })
+
+  renderDashboard()
+
+  const chart = await screen.findByRole('img', { name: 'Biểu đồ xu hướng chuyên cần 14 ngày' })
+  expect(within(chart).queryByText(/Chưa có/)).not.toBeInTheDocument()
+})
+
+it('hiển thị chuyên cần theo lớp từ summary, phân biệt không có lượt có mặt và chưa có số liệu', async () => {
+  const actor = userEvent.setup()
+  const row = {
+    classId: 'one',
+    classCode: 'NT118',
+    className: 'Đã học',
+    closedSessionCount: 5,
+    presentCount: 80,
+    expectedCount: 100,
+    attendanceRate: 80,
+    attendanceSummary: classAttendanceSummary,
+  }
+  const unmarked = {
+    ...row,
+    classId: 'unmarked',
+    classCode: 'SE101',
+    className: 'Chưa điểm danh',
+    attendanceSummary: {
+      ...classAttendanceSummary,
+      closedSessionCount: 0,
+      presentCount: 0,
+      recordedAbsentCount: 0,
+      rate: 0,
+    },
+  }
+  const upcoming = {
+    ...row,
+    classId: 'upcoming',
+    classCode: 'SE102',
+    className: 'Chưa học',
+    attendanceSummary: {
+      ...unmarked.attendanceSummary,
+      completedLessonCount: 0,
+      expectedCount: 0,
+      rate: null,
+    },
+  }
+  const legacy = {
+    ...row,
+    classId: 'legacy',
+    classCode: 'SE103',
+    className: 'Phản hồi cũ',
+    attendanceSummary: undefined,
+  }
+  vi.mocked(getAttendanceByClass).mockResolvedValue({
+    page: 0,
+    size: 10,
+    totalElements: 4,
+    availableSemesters: ['HK1'],
+    items: [row, unmarked, upcoming, legacy],
+  })
+
+  renderDashboard()
+
+  for (const [className, expected] of [
+    ['Đã học', '57,1%'],
+    ['Chưa điểm danh', '0%'],
+    ['Chưa học', '—'],
+    ['Phản hồi cũ', '—'],
+  ]) {
+    const link = await screen.findByRole('link', { name: new RegExp(className) })
+    expect(within(link.closest('li')!).getByText(expected)).toBeVisible()
+  }
+  await actor.click(screen.getByRole('tab', { name: 'Theo lớp' }))
+  expect(await screen.findByRole('img', { name: 'Biểu đồ tỷ lệ chuyên cần theo lớp' })).toBeVisible()
+})
+
+it('dùng dấu gạch cho chuyên cần tổng khi API cũ chưa gửi summary', async () => {
+  vi.mocked(getOverview).mockResolvedValue({ ...sampleOverview, attendanceSummary: undefined })
+
+  renderDashboard()
+
+  const heading = await screen.findByRole('heading', { name: 'Chuyên cần toàn trường' })
+  const gauge = within(heading.closest('article')!)
+  expect(gauge.getAllByText('—')).toHaveLength(3)
+  expect(gauge.getByText('5')).toBeVisible()
 })
 
 it('đồng bộ lọc học kỳ cho cả overview và attendance-by-class', async () => {

@@ -1,3 +1,4 @@
+import type { AttendanceSummary } from '../lib/attendance'
 import { request, type AdminPage, type SemesterPage } from './api'
 import type { AttendanceRow } from './dashboardService'
 
@@ -44,6 +45,7 @@ export interface AdminClassMember {
   eligibleSessionCount: number
   absenceRate: number | null
   absenceWarning: boolean
+  attendanceSummary?: AttendanceSummary | null
 }
 
 export interface AdminClassDetail extends AdminClass {

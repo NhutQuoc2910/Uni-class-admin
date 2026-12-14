@@ -66,9 +66,7 @@ export function DashboardPage() {
               />
 
               <SemiCircleGaugeCard
-                rate={overview.data.overallAttendanceRate}
-                presentCount={overview.data.overallPresentCount}
-                expectedCount={overview.data.overallExpectedCount}
+                summary={overview.data.attendanceSummary}
                 closedSessionCount={overview.data.closedSessionCount}
                 openSessionCount={overview.data.openSessionCount}
               />

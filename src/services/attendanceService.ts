@@ -1,3 +1,4 @@
+import type { AttendanceSummary } from '../lib/attendance'
 import { request, type SemesterPage } from './api'
 import type { LowAttendanceClassSummary } from './dashboardService'
 
@@ -13,6 +14,7 @@ export interface AdminAttendanceSummary {
   lowAttendanceClassCount: number
   highAbsenceStudentCount: number
   availableSemesters: string[]
+  attendanceSummary?: AttendanceSummary | null
 }
 
 export interface AdminAttendanceSessionItem {
@@ -67,6 +69,7 @@ export interface AdminStudentAbsenceAlert {
   eligibleSessionCount: number
   absentCount: number
   absenceRate: number | null
+  attendanceSummary?: AttendanceSummary | null
 }
 
 export function getAttendanceSummary(semesterId?: string, signal?: AbortSignal) {

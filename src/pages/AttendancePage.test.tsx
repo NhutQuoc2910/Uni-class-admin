@@ -17,6 +17,7 @@ import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import { AttendancePage } from './AttendancePage'
 import { listSemesters } from '../services/semesterService'
+import { classAttendanceSummary, studentAttendanceSummary } from '../test/attendanceFixtures'
 import { FIRST_SEMESTER_ID, SECOND_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
 
 vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
@@ -104,7 +105,8 @@ const openSessionDetail: AdminAttendanceSessionDetail = {
 const sampleSummary: AdminAttendanceSummary = {
   openSessionCount: 1,
   staleOpenSessionCount: 1,
-  closedSessionCount: 4,
+  closedSessionCount: 5,
+  attendanceSummary: classAttendanceSummary,
   overallPresentCount: 72,
   overallExpectedCount: 80,
   overallAttendanceRate: 90.0,
@@ -167,6 +169,7 @@ beforeEach(() => {
         expectedCount: 10000,
         attendanceRate: 80.0,
         absenceRate: 20.0,
+        attendanceSummary: classAttendanceSummary,
       },
     ],
   })
@@ -189,6 +192,12 @@ beforeEach(() => {
         eligibleSessionCount: 10000,
         absentCount: 2001,
         absenceRate: 20.0,
+        attendanceSummary: {
+          ...studentAttendanceSummary,
+          presentCount: 3,
+          recordedAbsentCount: 3,
+          rate: 42.9,
+        },
       },
     ],
   })
@@ -224,7 +233,39 @@ it('hiển thị bộ lọc và bảng LIVE trong lúc thống kê đang tải',
 
   resolveSummary(sampleSummary)
   expect(await screen.findByText('1 phiên đang mở')).toBeInTheDocument()
-  expect(screen.getByText('4 phiên đã chốt')).toBeInTheDocument()
+  expect(screen.getByText('5 phiên đã chốt')).toBeInTheDocument()
+  expect(screen.getByText('Chuyên cần: 57,1%')).toBeVisible()
+})
+
+it('giữ tỷ lệ riêng của phiên điểm danh trên bảng và chi tiết', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({
+    ...openSessionDetail,
+    ...closedSession,
+    absentCount: 2,
+  })
+
+  renderAttendance()
+
+  expect(await screen.findByRole('columnheader', { name: 'Tỷ lệ có mặt trong phiên' })).toBeVisible()
+  const row = within(screen.getByRole('row', { name: /Đã chốt/ }))
+  expect(row.getByText('90%')).toBeVisible()
+  expect(row.getByText('18/20')).toBeVisible()
+  await actor.click(row.getByRole('button', { name: 'Chi tiết' }))
+
+  const drawer = within(await screen.findByRole('dialog'))
+  expect(await drawer.findByText('Tỷ lệ có mặt trong phiên')).toBeVisible()
+  expect(drawer.getByText('90%')).toBeVisible()
+  expect(drawer.getByText(/18\/20/)).toBeVisible()
+})
+
+it('hiển thị chuyên cần chưa xác định khi API thống kê cũ thiếu summary', async () => {
+  vi.mocked(getAttendanceSummary).mockResolvedValue({ ...sampleSummary, attendanceSummary: undefined })
+
+  renderAttendance()
+
+  expect(await screen.findByText('Chuyên cần: —')).toBeVisible()
+  expect(screen.getByText('5 phiên đã chốt')).toBeVisible()
 })
 
 it('chỉ xem chi tiết và lọc kết quả trên phiên LIVE, Escape trả focus về dòng phiên', async () => {
@@ -316,7 +357,8 @@ it('mở cảnh báo qua URL và đổi góc xem bằng bàn phím, giữ tỷ s
   await screen.findByRole('table')
   await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
   expect(await screen.findByRole('link', { name: /SE104/ })).toHaveAttribute('href', '/classes/class-2')
-  expect(screen.getByText(/2\.001\/10\.000|2001\/10000/)).toBeInTheDocument()
+  expect(screen.getByText('(41/200)')).toBeVisible()
+  expect(screen.getByText(/Vắng > 20% · 20,5%/)).toBeVisible()
   expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
 
   const view = screen.getByRole('combobox', { name: 'Xem theo' })
@@ -325,7 +367,9 @@ it('mở cảnh báo qua URL và đổi góc xem bằng bàn phím, giữ tỷ s
   expect(view).toHaveFocus()
   expect(await screen.findByText('Trần Bình')).toBeInTheDocument()
   expect(screen.getByText('24520002')).toBeInTheDocument()
-  expect(screen.getByText(/7\.999\/10\.000|7999\/10000/)).toBeInTheDocument()
+  expect(screen.getByText('3/7')).toBeVisible()
+  expect(screen.getByText('(3/10)')).toBeVisible()
+  expect(screen.getByText(/Vắng > 20% · 30%/)).toBeVisible()
 })
 
 it('xuất CSV đúng endpoint cho từng tab Phiên điểm danh, Cảnh báo lớp và Cảnh báo sinh viên', async () => {

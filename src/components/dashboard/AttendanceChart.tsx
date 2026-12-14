@@ -1,7 +1,6 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { formatAttendanceRate } from '../../lib/attendance'
 import type { AttendanceRow } from '../../services/dashboardService'
-
-const number = new Intl.NumberFormat('vi-VN')
 
 export default function AttendanceChart({ rows }: { rows: AttendanceRow[] }) {
   return (
@@ -30,9 +29,9 @@ export default function AttendanceChart({ rows }: { rows: AttendanceRow[] }) {
               borderRadius: '10px',
               color: 'var(--text-primary)',
             }}
-            formatter={value => [`${number.format(Number(value))}%`, 'Có mặt']}
+            formatter={value => [formatAttendanceRate(value == null ? null : Number(value)), 'Chuyên cần']}
           />
-          <Bar dataKey="attendanceRate" fill="var(--accent-primary)" maxBarSize={18} radius={[0, 6, 6, 0]} />
+          <Bar dataKey={(row: AttendanceRow) => row.attendanceSummary?.rate ?? null} fill="var(--accent-primary)" maxBarSize={18} radius={[0, 6, 6, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

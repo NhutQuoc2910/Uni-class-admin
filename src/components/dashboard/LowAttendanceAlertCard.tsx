@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { formatRecordedAbsence } from '../../lib/attendance'
 import { semesterSearchParams } from '../../lib/semesterFilter'
 import type { LowAttendanceClassSummary } from '../../services/dashboardService'
 
@@ -46,7 +47,7 @@ export function LowAttendanceAlertCard({
         ) : (
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-2.5 min-w-0">
             {classes.map(item => {
-              const absentCount = Math.max(0, item.expectedCount - item.presentCount)
+              const absence = formatRecordedAbsence(item.attendanceSummary)
               return (
                 <li key={item.classId} className="bento-inset p-3 flex flex-wrap items-center justify-between gap-2.5 min-w-0">
                   <div className="min-w-0 flex-1">
@@ -55,11 +56,11 @@ export function LowAttendanceAlertCard({
                         {item.classCode}
                       </span>
                       <span className="status-badge locked font-mono-num">
-                        Vắng {item.absenceRate === null ? '—' : `${number.format(item.absenceRate)}%`}
+                        Vắng {absence.rate}
                       </span>
                     </div>
                     <div className="truncate text-xs text-[var(--text-secondary)] mt-0.5">
-                      {item.className} · Vắng {number.format(absentCount)}/{number.format(item.expectedCount)} lượt
+                      {item.className}{absence.exceedsThreshold && ` · Vắng ${absence.ratio} lượt`}
                     </div>
                   </div>
                   <Link to={`/classes/${item.classId}`} className="button secondary small shrink-0">

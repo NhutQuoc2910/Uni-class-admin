@@ -1,6 +1,7 @@
 import { Clock, MapPin, Wifi, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { formatAttendanceRate, formatAttendanceRatio } from '../../lib/attendance'
 import type { AdminAttendanceSessionDetail } from '../../services/attendanceService'
 import { QueryState } from '../common/QueryState'
 import { Skeleton } from '../common/Skeleton'
@@ -177,12 +178,13 @@ export function AttendanceSessionDrawer({
                     </p>
                   </div>
 
-                  <div className="text-right">
+                  <div className="max-w-[45%] shrink-0 text-right">
+                    <div className="text-xs text-[var(--text-secondary)]">Tỷ lệ có mặt trong phiên</div>
                     <div className="font-mono-num text-xl font-extrabold text-[var(--text-primary)]">
-                      {detail.attendanceRate === null ? '—' : `${number.format(detail.attendanceRate)}%`}
+                      {formatAttendanceRate(detail.attendanceRate)}
                     </div>
                     <div className="font-mono-num text-xs text-[var(--text-secondary)]">
-                      {number.format(detail.presentCount)}/{number.format(detail.expectedCount)} có mặt
+                      {formatAttendanceRatio(detail.presentCount, detail.expectedCount)} có mặt
                     </div>
                   </div>
                 </div>
