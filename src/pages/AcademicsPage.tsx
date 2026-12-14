@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Download,
   Eye,
@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AcademicFileAction } from '../components/academics/AcademicFileAction'
 import { AssignmentDetailDrawer } from '../components/academics/AssignmentDetailDrawer'
+import { DeleteConfirmation } from '../components/common/DeleteConfirmation'
+import { refreshClassData } from '../components/classes/refreshClassData'
 import { CustomSelect } from '../components/common/CustomSelect'
 import { ActiveClassFilter, ListSummary } from '../components/common/ListFilters'
 import { Pagination } from '../components/common/Pagination'
@@ -18,6 +20,8 @@ import { SemesterFilter } from '../components/common/SemesterFilter'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { readAdminView } from '../components/layout/adminNavigation'
 import {
+  deleteAssignment,
+  deleteMaterial,
   getAcademicsSummary,
   getAssignmentDetail,
   getMaterialDetail,
@@ -59,13 +63,14 @@ function extractHost(rawUrl?: string | null): string | null {
 }
 
 function MaterialDetailDrawer({
-  item, loading, error, onRetry, onClose,
+  item, loading, error, onRetry, onClose, onDelete,
 }: {
   item?: AdminMaterialItem
   loading: boolean
   error: unknown
   onRetry: () => void
   onClose: () => void
+  onDelete: () => void
 }) {
   const isFile = item?.category === 'FILE'
   const label = item && !isFile ? 'Nội dung thông báo' : 'Chi tiết học liệu'
@@ -156,12 +161,19 @@ function MaterialDetailDrawer({
               </div>
             </div>))}
         </QueryState>
+        {item && <button type="button" className="button danger small mt-3" onClick={onDelete}>
+          {isFile ? 'Xóa học liệu' : 'Xóa thông báo'}
+        </button>}
       </aside>
     </div>
   )
 }
 
 export function AcademicsPage() {
+  const client = useQueryClient()
+  const [deletion, setDeletion] = useState<{ kind: 'assignment' | 'material'; id: string;
+    classId: string; title: string; label: string } | null>(null)
+  const [deletionNotice, setDeletionNotice] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = readAdminView(searchParams, 'assignments', 'materials')
   const classIdFilter = searchParams.get('classId') ?? ''
@@ -610,6 +622,7 @@ export function AcademicsPage() {
         </section>
       )}
 
+      {deletionNotice && <p className="success-notice" role="status">{deletionNotice}</p>}
       {drawerAssignmentId && (
         <AssignmentDetailDrawer
           assignmentId={drawerAssignmentId}
@@ -617,7 +630,14 @@ export function AcademicsPage() {
           loading={assignmentDetail.isPending}
           error={assignmentDetail.error}
           onRetry={() => void assignmentDetail.refetch()}
-          onClose={() => setDrawerAssignmentId(null)}
+          onClose={() => { if (!deletion) setDrawerAssignmentId(null) }}
+          onDelete={() => {
+            const item = assignmentDetail.data
+            if (item) {
+              setDeletionNotice('')
+              setDeletion({ kind: 'assignment', id: item.id, classId: item.classId, title: item.title, label: 'bài tập' })
+            }
+          }}
         />
       )}
 
@@ -628,9 +648,35 @@ export function AcademicsPage() {
           loading={materialDetail.isPending}
           error={materialDetail.error}
           onRetry={() => void materialDetail.refetch()}
-          onClose={() => setMaterialId(null)}
+          onClose={() => { if (!deletion) setMaterialId(null) }}
+          onDelete={() => {
+            const item = materialDetail.data
+            if (item) {
+              setDeletionNotice('')
+              setDeletion({ kind: 'material', id: item.id, classId: item.classId, title: item.title,
+                label: item.category === 'FILE' ? 'học liệu' : 'thông báo' })
+            }
+          }}
         />
       )}
+      {deletion && <DeleteConfirmation title={`Xóa ${deletion.label}`}
+        remove={() => deletion.kind === 'assignment' ? deleteAssignment(deletion.id) : deleteMaterial(deletion.id)}
+        verify={() => deletion.kind === 'assignment' ? getAssignmentDetail(deletion.id) : getMaterialDetail(deletion.id)}
+        onDismiss={() => setDeletion(null)} onDeleted={() => {
+          if (deletion.kind === 'assignment') {
+            setDrawerAssignmentId(null)
+            setAssignPage(0)
+          } else {
+            setMaterialId(null)
+            setMaterialPage(0)
+          }
+          setDeletion(null)
+          setDeletionNotice(`Đã xóa ${deletion.label}.`)
+          void refreshClassData(client, deletion.classId)
+        }}>
+        Xóa vĩnh viễn {deletion.label} <strong>{deletion.title}</strong>?
+        {deletion.kind === 'assignment' && ' Bài nộp, điểm nháp và điểm đã công bố của bài tập sẽ bị xóa.'}
+      </DeleteConfirmation>}
     </div>
   )
 }

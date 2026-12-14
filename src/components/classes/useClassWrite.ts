@@ -14,9 +14,8 @@ interface ClassWrite<Input> {
   mutationKey: string[]
   classId?: string
   send: (input: Input, requestId: string) => Promise<unknown>
-  verify: (input: Input, signal: AbortSignal) => Promise<{
-    notice: string
-  }>
+  verify: (input: Input, signal: AbortSignal) => Promise<{ notice: string; confirmed?: boolean }>
+  onVerified?: (input: Input, notice: string) => void
 }
 
 export const classFormWrite = {
@@ -30,7 +29,7 @@ export function isUnresolvedClassWrite(entry: Mutation) {
     (entry.state.status === 'pending' || (entry.state.status === 'error' && isUncertainWrite(entry.state.error))))
 }
 
-export function useClassWrite<Input>({ mutationKey, classId, send, verify }: ClassWrite<Input>) {
+export function useClassWrite<Input>({ mutationKey, classId, send, verify, onVerified }: ClassWrite<Input>) {
   const client = useQueryClient()
   const cache = client.getMutationCache()
   const write = useMutation({
@@ -70,7 +69,7 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
   const recoveryFilter = { mutationKey: recoveryKey, exact: true }
   const recoveryPending = useIsMutating(recoveryFilter) > 0
   const recovery = useMutation<
-    { status: Awaited<ReturnType<typeof cancelClassWrite>> } | { notice: string } | undefined,
+    { status: Awaited<ReturnType<typeof cancelClassWrite>> } | { notice: string; confirmed?: boolean } | undefined,
     Error,
     Recovery
   >({
@@ -95,6 +94,12 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
         retry: false,
       })
       if (getSession() !== attempt.sentSession) return
+      if (result.confirmed) {
+        cache.remove(entry)
+        write.reset()
+        void refreshClassData(client, classId)
+        return result
+      }
       if (classId) {
         void client.invalidateQueries({ queryKey: ['class', classId], exact: true }, { cancelRefetch: false })
       }
@@ -129,7 +134,13 @@ export function useClassWrite<Input>({ mutationKey, classId, send, verify }: Cla
       })
     },
     recover() {
-      if (canRecover(unresolved)) recovery.mutate({ ...unresolved, action: 'verify' })
+      if (canRecover(unresolved)) recovery.mutate({ ...unresolved, action: 'verify' }, {
+        onSuccess: (result, { attempt }) => {
+          if (result && 'confirmed' in result && result.confirmed && getSession() === attempt.sentSession) {
+            onVerified?.(attempt.input, result.notice)
+          }
+        },
+      })
     },
     cancel(onResolved: (status: Awaited<ReturnType<typeof cancelClassWrite>>) => void) {
       if (!canRecover(unresolved)) return

@@ -17,6 +17,7 @@ const semesterDependentKeys = [
   'semesters', 'overview', 'classes', 'class', 'attendance', 'attendance-summary',
   'attendance-sessions', 'attendance-session', 'attendance-alerts', 'academics-summary',
   'academics-assignments', 'academics-materials', 'academics-assignment', 'academics-material', 'audit-events',
+  'admin-search', 'class-schedule-exceptions', 'class-published-grades', 'user',
 ]
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'archive' | 'delete'; semester: AdminSemester }
 type Write = { action: Dialog; input?: SemesterInput; session: AdminSession | null }
@@ -100,14 +101,17 @@ export function SemestersPage() {
       await client.cancelQueries({ queryKey, exact: true })
       return client.fetchQuery({ queryKey, queryFn: ({ signal }) => listSemesters({}, signal), staleTime: 0 })
     },
-    onSuccess(_, session: AdminSession | null) {
+    onSuccess(list, session: AdminSession | null) {
       if (getSession() !== session) return
+      const attempted = write.variables?.action
+      const deleted = attempted?.kind === 'delete' && !list.some(semester => semester.id === attempted.semester.id)
       client.setQueryData(reviewKey, null)
       write.reset()
       setReloadError('')
       setStatus('')
       setDialog(null)
-      setNotice('Đã tải lại danh mục. Hãy kiểm tra trạng thái học kỳ trước khi thao tác tiếp.')
+      if (deleted) invalidateReports()
+      setNotice(deleted ? 'Đã xóa học kỳ.' : 'Đã tải lại danh mục. Hãy kiểm tra trạng thái học kỳ trước khi thao tác tiếp.')
     },
     onError(error, session) {
       if (getSession() === session) setReloadError(errorMessage(error))
@@ -192,10 +196,8 @@ export function SemestersPage() {
                             <button type="button" className="button secondary small" disabled={uncertain || pending}
                               onClick={() => show({ kind: 'archive', semester })}>Lưu trữ ngay</button>
                           </>}
-                          {semester.classCount === 0 && (
-                            <button type="button" className="button secondary small" disabled={uncertain || pending}
-                              onClick={() => show({ kind: 'delete', semester })}>Xóa</button>
-                          )}
+                          <button type="button" className="button danger small" disabled={uncertain || pending}
+                            onClick={() => show({ kind: 'delete', semester })}>Xóa</button>
                         </div>
                       </td>
                     </tr>
@@ -218,7 +220,7 @@ export function SemestersPage() {
           onConfirm={() => submit()} onRefresh={refresh}>
           {dialog.kind === 'archive'
             ? `${dialog.semester.activeClassCount} lớp đang hoạt động của ${dialog.semester.name} sẽ được lưu trữ và các phiên điểm danh đang mở sẽ được chốt.`
-            : `Xóa học kỳ ${dialog.semester.name} khỏi danh mục?`}
+            : `Xóa vĩnh viễn học kỳ ${dialog.semester.name}? Toàn bộ ${dialog.semester.classCount} lớp cùng lịch học, điểm danh, bài tập, điểm, học liệu và thông báo của kỳ sẽ bị xóa.`}
           {reloadError && <span className="error-text block" role="alert">{reloadError}</span>}
         </ConfirmAction>
       )}

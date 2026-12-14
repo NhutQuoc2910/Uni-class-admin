@@ -1,5 +1,13 @@
 import { request, type SemesterPage } from './api'
 
+export function deleteAssignment(id: string) {
+  return request<void>({ method: 'DELETE', url: `/admin/academics/assignments/${encodeURIComponent(id)}` })
+}
+
+export function deleteMaterial(id: string) {
+  return request<void>({ method: 'DELETE', url: `/admin/academics/materials/${encodeURIComponent(id)}` })
+}
+
 export type AssignmentStatus = 'OPEN' | 'OVERDUE'
 export type SubmissionState = 'ON_TIME' | 'LATE' | 'DIRECT_GRADED' | 'NOT_SUBMITTED'
 export type MaterialCategory = 'FILE' | 'ANNOUNCEMENT' | 'URGENT_ANNOUNCEMENT'

@@ -96,6 +96,7 @@ function ClassDetail({ id }: { id: string }) {
   const change = useClassWrite<Confirmation>({
     mutationKey: ['class-lifecycle', id],
     classId: id,
+    onVerified: (input, notice) => finishChange(input.action, notice),
     send: (input, requestId) => {
       switch (input.action) {
         case 'archive': return archiveClass(id, requestId)
@@ -125,7 +126,9 @@ function ClassDetail({ id }: { id: string }) {
           }
         }
       } catch (error) {
-        if (input.action === 'delete' && responseStatus(error) === 404) return { notice: 'Không còn tìm thấy lớp học.' }
+        if (input.action === 'delete' && responseStatus(error) === 404) {
+          return { notice: 'Đã xóa lớp học.', confirmed: true }
+        }
         throw error
       }
     },
@@ -171,7 +174,7 @@ function ClassDetail({ id }: { id: string }) {
 
   function openConfirmation(next: Confirmation) {
     change.reset()
-    setReplacementRequired(false)
+    setReplacementRequired(next.action === 'restore' && course?.lecturerId === null)
     setReplacement(null)
     setMessage('')
     setConfirmation(next)
@@ -543,7 +546,8 @@ function ClassDetail({ id }: { id: string }) {
               >
                 {confirmation.action === 'archive' && <>Lưu trữ lớp <strong>{course.code}</strong> và giữ lịch sử lớp học?</>}
                 {confirmation.action === 'restore' && <>Khôi phục lớp <strong>{course.code}</strong> về trạng thái đang hoạt động?</>}
-                {confirmation.action === 'delete' && <>Xóa vĩnh viễn lớp <strong>{course.code}</strong>?</>}
+                {confirmation.action === 'delete' && <>Xóa vĩnh viễn lớp <strong>{course.code}</strong>? Lịch học, thành viên,
+                  điểm danh, bài tập, bài nộp, điểm, học liệu và thông báo của lớp sẽ bị xóa.</>}
                 {confirmation.action === 'remove' && <>Gỡ <strong>{confirmation.member.fullName}</strong> khỏi lớp <strong>{course.code}</strong>?</>}
               </ConfirmAction>
             )}

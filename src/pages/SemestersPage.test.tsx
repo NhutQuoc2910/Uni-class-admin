@@ -39,6 +39,17 @@ function row(name: string) {
   return screen.getByRole('row', { name: new RegExp(name) })
 }
 
+it('allows deleting a semester that still has classes', async () => {
+  vi.mocked(listSemesters).mockResolvedValue([current])
+  const user = userEvent.setup()
+  renderPage()
+  await screen.findByText(current.name)
+  await user.click(within(row(current.name)).getByRole('button', { name: 'Xóa' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent(/4 lớp/)
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hủy' }))
+  expect(deleteSemester).not.toHaveBeenCalled()
+})
+
 function fill(dialog: HTMLElement) {
   for (const [label, value] of Object.entries({
     'Ngày bắt đầu': '2026-12-01',
@@ -138,25 +149,24 @@ describe('SemestersPage', () => {
     expect(await within(dialog).findByText('Tên học kỳ đã tồn tại.')).toBeInTheDocument()
   })
 
-  it('confirms archive counts and only offers delete for empty terms', async () => {
+  it('confirms archive counts and allows deletion with existing classes', async () => {
     vi.mocked(archiveSemester).mockResolvedValue({ archivedClassCount: 3, closedSessionCount: 2 })
     vi.mocked(deleteSemester).mockImplementation(async () => {
-      vi.mocked(listSemesters).mockResolvedValue([current, { ...legacy, classCount: 1, activeClassCount: 1 }])
-      throw { isAxiosError: true, response: { status: 409, data: { code: 40903 } } }
+      vi.mocked(listSemesters).mockResolvedValue([legacy])
     })
     renderPage()
     await screen.findByText(current.name)
-    expect(within(row(current.name)).queryByRole('button', { name: 'Xóa' })).not.toBeInTheDocument()
     fireEvent.click(within(row(current.name)).getByRole('button', { name: 'Lưu trữ ngay' }))
     let dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText(/3 lớp đang hoạt động/i)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu trữ' }))
     expect(await screen.findByText(/Đã lưu trữ 3 lớp.*chốt 2 phiên/i)).toBeInTheDocument()
-    fireEvent.click(within(row(legacy.name)).getByRole('button', { name: 'Xóa' }))
+    fireEvent.click(within(row(current.name)).getByRole('button', { name: 'Xóa' }))
     dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa học kỳ' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Học kỳ vẫn còn lớp học.')
-    await waitFor(() => expect(within(row(legacy.name)).queryByRole('button', { name: 'Xóa' })).not.toBeInTheDocument())
+    expect(await screen.findByText('Đã xóa học kỳ.')).toBeInTheDocument()
+    expect(deleteSemester).toHaveBeenCalledWith(current.id)
+    await waitFor(() => expect(screen.queryByText(current.name)).not.toBeInTheDocument())
   })
 
   it('does not repeat an uncertain write before reloading its catalog', async () => {

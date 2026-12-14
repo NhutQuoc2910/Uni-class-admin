@@ -506,13 +506,9 @@ it('đối soát lệnh xóa lớp sau khi mở lại trang và tải lại lầ
   notFound.response = { status: 404, data: {} } as typeof notFound.response
   vi.mocked(getClassDetail).mockRejectedValue(notFound)
   await actor.click(screen.getByRole('button', { name: 'Thử lại' }))
-  expect(await screen.findByText('Không còn tìm thấy lớp học.')).toBeVisible()
-  expect(screen.queryByRole('heading', { name: 'Danh sách sau khi xóa' })).not.toBeInTheDocument()
-  vi.mocked(cancelClassWrite).mockResolvedValueOnce('APPLIED')
-  await actor.click(screen.getByRole('button', { name: 'Hủy yêu cầu chưa xác nhận' }))
   expect(await screen.findByRole('heading', { name: 'Danh sách sau khi xóa' })).toBeVisible()
   expect(deleteClass).toHaveBeenCalledExactlyOnceWith('one', expect.any(String))
-  expect(cancelClassWrite).toHaveBeenCalledExactlyOnceWith(vi.mocked(deleteClass).mock.calls[0][1])
+  expect(cancelClassWrite).not.toHaveBeenCalled()
 })
 
 it.each([40904, 40903])('chỉ yêu cầu xác nhận vượt sĩ số sau mã nghiệp vụ 40904 (%s)', async code => {

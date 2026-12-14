@@ -13,6 +13,9 @@ const resources = {
   CLASS_MEMBER: 'Thành viên lớp',
   SEMESTER: 'Học kỳ',
   ACADEMIC_UNIT: 'Danh mục học vụ',
+  ASSIGNMENT: 'Bài tập',
+  MATERIAL: 'Học liệu',
+  ANNOUNCEMENT: 'Thông báo lớp',
 }
 
 const actions = {

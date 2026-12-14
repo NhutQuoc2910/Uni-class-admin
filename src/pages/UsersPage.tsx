@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmAction } from '../components/common/ConfirmAction'
+import { DeleteConfirmation } from '../components/common/DeleteConfirmation'
+import { refreshClassData } from '../components/classes/refreshClassData'
 import { CustomSelect } from '../components/common/CustomSelect'
 import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
@@ -14,6 +16,7 @@ import { useCsvExport } from '../hooks/useCsvExport'
 import { errorMessage, isUncertainWrite } from '../services/api'
 import { getSession, useSession, type AdminSession } from '../services/session'
 import {
+  deleteUser,
   getUserDetail,
   listUsers,
   setUserArchived,
@@ -51,6 +54,7 @@ export function UsersPage() {
   const [status, setStatus] = useState<UserLifecycleStatus | ''>('')
   const [drawerUserId, setDrawerUserId] = useDetailParam('userId')
   const [selected, setSelected] = useState<{ user: AdminUser; action: StatusAction } | null>(null)
+  const [deleting, setDeleting] = useState<AdminUser | null>(null)
   const [userForm, setUserForm] = useState<'create' | AdminUserDetail | null>(null)
   const [message, setMessage] = useState('')
   const [manualRefreshing, setManualRefreshing] = useState(false)
@@ -304,6 +308,11 @@ export function UsersPage() {
                             >
                               {statusActions[primaryAction(user)].label}
                             </button>
+                            <button type="button" className="button danger small"
+                              disabled={uncertain || statusChange.isPending || users.isFetching}
+                              onClick={() => { setMessage(''); setDeleting(user) }}>
+                              Xóa tài khoản
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -331,7 +340,7 @@ export function UsersPage() {
           onArchive={user => openConfirm(user, 'archive')}
           onEdit={setUserForm}
           actionDisabled={uncertain || statusChange.isPending || users.isFetching || userDetail.isFetching}
-          disableDismiss={selected !== null || userForm !== null || statusChange.isPending}
+          disableDismiss={selected !== null || deleting !== null || userForm !== null || statusChange.isPending}
           uncertain={uncertain}
           refreshing={manualRefreshing}
           onRefreshStatus={() => void refreshStatus()}
@@ -340,6 +349,22 @@ export function UsersPage() {
 
       {userForm === 'create' && <CreateUserForm onDismiss={() => setUserForm(null)} onSaved={finishForm} />}
       {userForm && userForm !== 'create' && <EditUserForm detail={userForm} onDismiss={() => setUserForm(null)} onSaved={finishForm} />}
+
+      {deleting && <DeleteConfirmation title="Xóa tài khoản"
+        remove={() => deleteUser(deleting.id)} verify={() => getUserDetail(deleting.id)}
+        onDismiss={() => setDeleting(null)} onDeleted={() => {
+          if (drawerUserId === deleting.id) setDrawerUserId(null)
+          setDeleting(null)
+          setMessage('Đã xóa tài khoản.')
+          setPage(0)
+          void refreshAccountData(deleting.id)
+          void refreshClassData(client)
+        }}>
+        Xóa vĩnh viễn <strong>{deleting.fullName}</strong>?
+        {deleting.role === 'ROLE_LECTURER'
+          ? ' Các lớp và dữ liệu học tập được giữ lại. Các lớp đang phụ trách sẽ chuyển sang Chưa phân công.'
+          : ' Sinh viên sẽ bị gỡ khỏi các lớp. Bài nộp, điểm và kết quả điểm danh của sinh viên sẽ bị xóa.'}
+      </DeleteConfirmation>}
 
       {selected && (
         <ConfirmAction

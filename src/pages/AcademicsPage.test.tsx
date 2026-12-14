@@ -5,6 +5,8 @@ import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  deleteAssignment,
+  deleteMaterial,
   getAcademicsSummary,
   getAssignmentDetail,
   getMaterialDetail,
@@ -26,6 +28,8 @@ import { FIRST_SEMESTER_ID, semesterFixture } from '../test/semesterFixtures'
 vi.mock('../services/semesterService', () => ({ listSemesters: vi.fn() }))
 
 vi.mock('../services/academicsService', () => ({
+  deleteAssignment: vi.fn(),
+  deleteMaterial: vi.fn(),
   getAcademicsSummary: vi.fn(),
   listAssignments: vi.fn(),
   getAssignmentDetail: vi.fn(),
@@ -240,6 +244,36 @@ function renderAcademics(initialEntry = '/academics', withApp = false) {
   )
 }
 
+it('xóa bài tập sau khi xác nhận mất bài nộp và điểm', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(deleteAssignment).mockResolvedValue(undefined)
+  renderAcademics('/academics?assignmentId=' + sampleAssignment.id)
+  await actor.click(await screen.findByRole('button', { name: 'Xóa bài tập' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Xóa bài tập' }))
+  expect(dialog.getByText(/điểm đã công bố/)).toBeInTheDocument()
+  await actor.click(dialog.getByRole('button', { name: 'Xóa vĩnh viễn' }))
+  expect(await screen.findByText('Đã xóa bài tập.')).toBeInTheDocument()
+  expect(deleteAssignment).toHaveBeenCalledExactlyOnceWith(sampleAssignment.id)
+})
+
+it('kiểm tra thông báo đã mất trước khi báo xóa thành công sau lỗi mạng', async () => {
+  const actor = userEvent.setup()
+  const item = sampleMaterials[3]
+  vi.mocked(deleteMaterial).mockRejectedValue(new AxiosError('network'))
+  renderAcademics('/academics?tab=materials&materialId=' + item.id)
+  await actor.click(await screen.findByRole('button', { name: 'Xóa thông báo' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Xóa thông báo' }))
+  await actor.click(dialog.getByRole('button', { name: 'Xóa vĩnh viễn' }))
+  const retry = await dialog.findByRole('button', { name: 'Tải lại trạng thái' })
+  expect(screen.queryByText('Đã xóa thông báo.')).not.toBeInTheDocument()
+  const missing = new AxiosError()
+  missing.response = { status: 404 } as typeof missing.response
+  vi.mocked(getMaterialDetail).mockRejectedValueOnce(missing)
+  await actor.click(retry)
+  expect(await screen.findByText('Đã xóa thông báo.')).toBeInTheDocument()
+  expect(deleteMaterial).toHaveBeenCalledExactlyOnceWith(item.id)
+})
+
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(listSemesters).mockResolvedValue([semesterFixture(FIRST_SEMESTER_ID, '2026-2027 HK1')])
@@ -356,6 +390,8 @@ it('đọc tab và classId trực tiếp từ URL, lọc đồng bộ KPI + bả
   expect(within(contentDialog).getByText('Chuyển sang phòng B3.10 lúc 07:30.')).toBeInTheDocument()
   const closeContentBtn = within(contentDialog).getByRole('button', { name: 'Đóng nội dung thông báo' })
   expect(closeContentBtn).toHaveFocus()
+  await actor.tab()
+  expect(within(contentDialog).getByRole('button', { name: 'Xóa thông báo' })).toHaveFocus()
   await actor.tab()
   expect(closeContentBtn).toHaveFocus()
   await actor.keyboard('{Escape}')

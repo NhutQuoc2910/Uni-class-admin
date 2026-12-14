@@ -8,6 +8,7 @@ import { listAcademicUnits } from '../services/academicUnitService'
 import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import {
+  deleteUser,
   getUserDetail,
   createUser,
   updateUser,
@@ -54,6 +55,7 @@ const studentDetail: AdminUserDetail = {
 }
 
 vi.mock('../services/userService', () => ({
+  deleteUser: vi.fn(),
   listUsers: vi.fn(),
   getUserDetail: vi.fn(),
   setUserStatus: vi.fn(),
@@ -89,6 +91,24 @@ beforeEach(() => {
 })
 
 afterEach(() => setSession(null))
+
+it('xóa tài khoản giảng viên sau khi xác nhận giữ lại lớp', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(listUsers).mockResolvedValue({ page: 0, size: 20, totalElements: 1, items: [lecturerAccount] })
+  vi.mocked(deleteUser).mockImplementation(async () => {
+    vi.mocked(listUsers).mockResolvedValue({ page: 0, size: 20, totalElements: 0, items: [] })
+  })
+  showUsers()
+  await actor.click(await screen.findByRole('button', { name: 'Xóa tài khoản' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Xóa tài khoản' }))
+  expect(dialog.getByText(/Chưa phân công/)).toBeInTheDocument()
+  await actor.click(dialog.getByRole('button', { name: 'Hủy' }))
+  expect(deleteUser).not.toHaveBeenCalled()
+  await actor.click(screen.getByRole('button', { name: 'Xóa tài khoản' }))
+  await actor.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xóa vĩnh viễn' }))
+  expect(await screen.findByText('Đã xóa tài khoản.')).toBeInTheDocument()
+  expect(deleteUser).toHaveBeenCalledExactlyOnceWith(lecturerAccount.id)
+})
 
 it('đổi trạng thái tài khoản sau xác nhận và tải lại danh sách', async () => {
   const actor = userEvent.setup()

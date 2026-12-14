@@ -53,6 +53,7 @@ export function AssignmentDetailDrawer({
   error,
   onRetry,
   onClose,
+  onDelete,
 }: {
   assignmentId: string
   detail?: AdminAssignmentDetail
@@ -60,6 +61,7 @@ export function AssignmentDetailDrawer({
   error: unknown
   onRetry: () => void
   onClose: () => void
+  onDelete: () => void
 }) {
   const [filter, setFilter] = useState<'ALL' | SubmissionState>('ALL')
   const asideRef = useRef<HTMLElement>(null)
@@ -147,6 +149,7 @@ export function AssignmentDetailDrawer({
           </button>
         </div>
 
+        {detail && <button type="button" className="button danger small mb-3" onClick={onDelete}>Xóa bài tập</button>}
         <QueryState
           loading={loading}
           error={error}

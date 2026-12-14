@@ -15,7 +15,7 @@ export interface AdminClass {
   status: ClassStatus
   memberCount: number
   semesterId: string | null
-  lecturerId: string
+  lecturerId: string | null
   room: string | null
   maxStudents: number
   effectiveVisibility: EnrollmentVisibility

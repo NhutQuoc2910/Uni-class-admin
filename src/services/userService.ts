@@ -68,6 +68,10 @@ export function getUserDetail(id: string, signal?: AbortSignal) {
   })
 }
 
+export function deleteUser(id: string) {
+  return request<void>({ method: 'DELETE', url: `/admin/users/${encodeURIComponent(id)}` })
+}
+
 export function setUserStatus(id: string, status: UserStatus) {
   return request<AdminUser>({
     method: 'PUT',
