@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Eye, Search } from 'lucide-react'
+import { Download, Eye, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmAction } from '../components/common/ConfirmAction'
 import { CustomSelect } from '../components/common/CustomSelect'
@@ -7,6 +7,7 @@ import { Pagination } from '../components/common/Pagination'
 import { QueryState } from '../components/common/QueryState'
 import { TableSkeleton } from '../components/common/Skeleton'
 import { StatusBadge } from '../components/common/StatusBadge'
+import { CreateUserForm, EditUserForm } from '../components/users/UserForm'
 import { UserDetailDrawer } from '../components/users/UserDetailDrawer'
 import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
@@ -15,16 +16,30 @@ import { getSession, useSession, type AdminSession } from '../services/session'
 import {
   getUserDetail,
   listUsers,
+  setUserArchived,
   setUserStatus,
   type AdminUser,
   type AdminUserDetail,
   type UserRole,
-  type UserStatus,
+  type UserLifecycleStatus,
 } from '../services/userService'
+
+const statusActions = {
+  lock: { label: 'Khóa tài khoản', confirm: 'Xác nhận khóa', done: 'Đã khóa tài khoản.' },
+  unlock: { label: 'Mở khóa tài khoản', confirm: 'Xác nhận mở khóa', done: 'Đã mở khóa tài khoản.' },
+  archive: { label: 'Lưu trữ tài khoản', confirm: 'Xác nhận lưu trữ', done: 'Đã lưu trữ tài khoản.' },
+  restore: { label: 'Khôi phục tài khoản', confirm: 'Xác nhận khôi phục', done: 'Đã khôi phục tài khoản về trạng thái khóa.' },
+}
+type StatusAction = keyof typeof statusActions
+
+function primaryAction(user: AdminUser): StatusAction {
+  if (user.lifecycleStatus === 'ARCHIVED') return 'restore'
+  return user.status === 'ACTIVE' ? 'lock' : 'unlock'
+}
 
 interface StatusMutationInput {
   id: string
-  next: UserStatus
+  action: StatusAction
   sentSession: AdminSession | null
 }
 
@@ -33,18 +48,22 @@ export function UsersPage() {
   const [q, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [role, setRole] = useState<UserRole | ''>('')
-  const [status, setStatus] = useState<UserStatus | ''>('')
+  const [status, setStatus] = useState<UserLifecycleStatus | ''>('')
   const [drawerUserId, setDrawerUserId] = useDetailParam('userId')
-  const [selected, setSelected] = useState<AdminUser | null>(null)
+  const [selected, setSelected] = useState<{ user: AdminUser; action: StatusAction } | null>(null)
+  const [userForm, setUserForm] = useState<'create' | AdminUserDetail | null>(null)
   const [message, setMessage] = useState('')
   const [manualRefreshing, setManualRefreshing] = useState(false)
   const currentSession = useSession()
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
   const client = useQueryClient()
 
+  const statusFilters = status === 'ARCHIVED' ? { lifecycleStatus: status }
+    : status ? { status, lifecycleStatus: status } : { status }
+
   const users = useQuery({
     queryKey: ['users', q, role, status, page],
-    queryFn: ({ signal }) => listUsers({ q, role, status, page }, signal),
+    queryFn: ({ signal }) => listUsers({ q, role, ...statusFilters, page }, signal),
   })
 
   const userDetail = useQuery({
@@ -53,8 +72,30 @@ export function UsersPage() {
     enabled: drawerUserId !== null,
   })
 
+  function refreshAccountData(id: string) {
+    return Promise.all([
+      client.invalidateQueries({ queryKey: ['users'] }),
+      client.invalidateQueries({ queryKey: ['user', id] }),
+      client.invalidateQueries({ queryKey: ['overview'] }),
+      client.invalidateQueries({ queryKey: ['class-account-search'] }),
+      client.invalidateQueries({ queryKey: ['admin-search'] }),
+      client.invalidateQueries({ queryKey: ['academic-units'] }),
+      client.invalidateQueries({ queryKey: ['audit-events'] }),
+    ])
+  }
+
+  function finishForm(user: AdminUser, notice: string) {
+    setUserForm(null)
+    setMessage(notice)
+    if ('enrolledClassCount' in user) client.setQueryData(['user', user.id], user)
+    void refreshAccountData(user.id)
+  }
+
   const statusChange = useMutation({
-    mutationFn: ({ id, next }: StatusMutationInput) => setUserStatus(id, next),
+    mutationFn: ({ id, action }: StatusMutationInput) =>
+      action === 'archive' || action === 'restore'
+        ? setUserArchived(id, action === 'archive')
+        : setUserStatus(id, action === 'lock' ? 'LOCKED' : 'ACTIVE'),
     onError: (error, { id, sentSession }) => {
       if (sentSession && getSession() === sentSession && isUncertainWrite(error)) {
         void client.invalidateQueries({ queryKey: ['users'], refetchType: 'none' })
@@ -67,19 +108,14 @@ export function UsersPage() {
         return
       }
       setSelected(null)
-      setMessage(updated.status === 'LOCKED' ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.')
+      setMessage(statusActions[variables.action].done)
       client.setQueryData<AdminUserDetail>(['user', updated.id], prev =>
-        prev ? { ...prev, status: updated.status } : prev,
+        prev ? { ...prev, status: updated.status, lifecycleStatus: updated.lifecycleStatus } : prev,
       )
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ['users'] }),
-        client.invalidateQueries({ queryKey: ['user', updated.id] }),
-        client.invalidateQueries({ queryKey: ['overview'] }),
-      ])
+      await refreshAccountData(updated.id)
     },
   })
 
-  const locking = selected?.status === 'ACTIVE'
   const write = statusChange.variables
   const uncertain = statusChange.isError && isUncertainWrite(statusChange.error) &&
     !!write?.sentSession && write.sentSession === currentSession
@@ -115,11 +151,11 @@ export function UsersPage() {
     }
   }
 
-  function openConfirm(user: AdminUser) {
+  function openConfirm(user: AdminUser, action = primaryAction(user)) {
     if (uncertain || statusChange.isPending || manualRefreshing) return
     statusChange.reset()
     setMessage('')
-    setSelected(user)
+    setSelected({ user, action })
   }
 
   return (
@@ -178,16 +214,17 @@ export function UsersPage() {
             label="Trạng thái"
             value={status}
             options={[
-              { value: '', label: 'Tất cả trạng thái' },
+              { value: '', label: 'Chưa lưu trữ' },
               { value: 'ACTIVE', label: 'Đang hoạt động' },
               { value: 'LOCKED', label: 'Đã khóa' },
+              { value: 'ARCHIVED', label: 'Đã lưu trữ' },
             ]}
             onChange={nextStatus => {
-              setStatus(nextStatus as UserStatus | '')
+              setStatus(nextStatus as UserLifecycleStatus | '')
               setPage(0)
             }}
           />
-          <div className="pt-5 ml-auto">
+          <div className="pt-5 ml-auto flex flex-wrap gap-2">
             <button
               type="button"
               className="button secondary"
@@ -195,13 +232,19 @@ export function UsersPage() {
               onClick={() =>
                 void runExport({
                   url: '/admin/exports/users',
-                  params: { q, role, status },
+                  params: { q, role, ...statusFilters },
                   fallbackFileName: 'uniclass-users.csv',
                 })
               }
             >
               <Download size={16} aria-hidden="true" />
               {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+            </button>
+            <button type="button" className="button primary" onClick={() => {
+              setMessage('')
+              setUserForm('create')
+            }}>
+              <Plus size={16} aria-hidden="true" /> Tạo tài khoản
             </button>
           </div>
         </form>
@@ -243,7 +286,7 @@ export function UsersPage() {
                         </th>
                         <td className="cell-nowrap">{user.role === 'ROLE_STUDENT' ? 'Sinh viên' : 'Giảng viên'}</td>
                         <td className="font-mono-num cell-nowrap">{userCode}</td>
-                        <td className="cell-nowrap"><StatusBadge status={user.status} /></td>
+                        <td className="cell-nowrap"><StatusBadge status={user.lifecycleStatus ?? user.status} /></td>
                         <td className="cell-nowrap">
                           <div className="flex items-center gap-2">
                             <button
@@ -259,7 +302,7 @@ export function UsersPage() {
                               disabled={uncertain || statusChange.isPending || users.isFetching}
                               onClick={() => openConfirm(user)}
                             >
-                              {user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                              {statusActions[primaryAction(user)].label}
                             </button>
                           </div>
                         </td>
@@ -285,30 +328,37 @@ export function UsersPage() {
           onRetry={() => void userDetail.refetch()}
           onClose={() => setDrawerUserId(null)}
           onToggleStatus={openConfirm}
+          onArchive={user => openConfirm(user, 'archive')}
+          onEdit={setUserForm}
           actionDisabled={uncertain || statusChange.isPending || users.isFetching || userDetail.isFetching}
-          disableDismiss={selected !== null || statusChange.isPending}
+          disableDismiss={selected !== null || userForm !== null || statusChange.isPending}
           uncertain={uncertain}
           refreshing={manualRefreshing}
           onRefreshStatus={() => void refreshStatus()}
         />
       )}
 
+      {userForm === 'create' && <CreateUserForm onDismiss={() => setUserForm(null)} onSaved={finishForm} />}
+      {userForm && userForm !== 'create' && <EditUserForm detail={userForm} onDismiss={() => setUserForm(null)} onSaved={finishForm} />}
+
       {selected && (
         <ConfirmAction
-          title={locking ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-          confirmLabel={locking ? 'Xác nhận khóa' : 'Xác nhận mở khóa'}
+          title={statusActions[selected.action].label}
+          confirmLabel={statusActions[selected.action].confirm}
           error={statusChange.isError ? errorMessage(statusChange.error) : ''}
           uncertain={uncertain}
           pending={statusChange.isPending || manualRefreshing}
           onDismiss={() => setSelected(null)}
           onConfirm={() => statusChange.mutate({
-            id: selected.id,
-            next: locking ? 'LOCKED' : 'ACTIVE',
+            id: selected.user.id,
+            action: selected.action,
             sentSession: getSession(),
           })}
           onRefresh={() => void refreshStatus()}
         >
-          {locking ? 'Khóa' : 'Mở khóa'} tài khoản của <strong>{selected.fullName}</strong>?
+          {statusActions[selected.action].label} của <strong>{selected.user.fullName}</strong>?
+          {selected.action === 'archive' && ' Lịch sử lớp, bài nộp và điểm danh được giữ lại.'}
+          {selected.action === 'restore' && ' Tài khoản sẽ ở trạng thái khóa sau khi khôi phục.'}
         </ConfirmAction>
       )}
     </div>

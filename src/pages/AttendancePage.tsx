@@ -1,9 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Download, Eye, Search, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AttendanceSessionDrawer } from '../components/attendance/AttendanceSessionDrawer'
-import { ConfirmAction } from '../components/common/ConfirmAction'
 import { CustomSelect } from '../components/common/CustomSelect'
 import { ActiveClassFilter, ListSummary } from '../components/common/ListFilters'
 import { Pagination } from '../components/common/Pagination'
@@ -14,28 +13,19 @@ import { readAdminView } from '../components/layout/adminNavigation'
 import { useDetailParam } from '../hooks/useDetailParam'
 import { useCsvExport } from '../hooks/useCsvExport'
 import { useSemesterFilter, useSemesterPage } from '../hooks/useSemesterFilter'
-import { errorMessage, isUncertainWrite } from '../services/api'
 import {
-  closeAttendanceSession,
   getAttendanceSessionDetail,
   getAttendanceSummary,
   listAttendanceSessions,
   listClassAbsenceAlerts,
   listStudentAbsenceAlerts,
-  type AdminAttendanceSessionItem,
   type SessionStatus,
 } from '../services/attendanceService'
-import { getSession, useSession, type AdminSession } from '../services/session'
 
 const number = new Intl.NumberFormat('vi-VN')
 const LIVE_POLL_MS = 15_000
 
 type AlertMode = 'classes' | 'students'
-
-interface CloseSessionInput {
-  session: AdminAttendanceSessionItem
-  sentSession: AdminSession | null
-}
 
 function formatDateTime(iso?: string | null): string {
   if (!iso) return '—'
@@ -72,14 +62,7 @@ export function AttendancePage() {
   const [studentAlertPage, setStudentAlertPage] = useSemesterPage(pageScope)
 
   const [drawerSessionId, setDrawerSessionId] = useDetailParam('sessionId', activeTab === 'sessions')
-  const [confirmTarget, setConfirmTarget] = useState<AdminAttendanceSessionItem | null>(null)
-  const [statusMessage, setStatusMessage] = useState('')
-  const [manualRefreshing, setManualRefreshing] = useState(false)
-  const [reloadFailed, setReloadFailed] = useState(false)
   const { exporting, exportError, exportNotice, runExport } = useCsvExport()
-
-  const currentSession = useSession()
-  const client = useQueryClient()
 
   function keepSemesterData<T>(data: T | undefined, previous?: { queryKey: readonly unknown[] }) {
     return previous?.queryKey[1] === semesterId ? data : undefined
@@ -132,99 +115,6 @@ export function AttendancePage() {
     enabled: ready && activeTab === 'alerts' && alertMode === 'students',
   })
 
-  const closeMutation = useMutation({
-    mutationFn: ({ session }: CloseSessionInput) => closeAttendanceSession(session.sessionId),
-    onError: (error, variables) => {
-      if (!variables.sentSession || getSession() !== variables.sentSession) {
-        return
-      }
-      if (isUncertainWrite(error)) {
-        setReloadFailed(false)
-        void Promise.all([
-          client.invalidateQueries({ queryKey: ['attendance-summary'], refetchType: 'none' }),
-          client.invalidateQueries({ queryKey: ['attendance-sessions'], refetchType: 'none' }),
-          client.invalidateQueries({ queryKey: ['attendance-session', variables.session.sessionId], refetchType: 'none' }),
-          client.invalidateQueries({ queryKey: ['attendance-alerts'], refetchType: 'none' }),
-          client.invalidateQueries({ queryKey: ['overview'], refetchType: 'none' }),
-          client.invalidateQueries({ queryKey: ['class'], refetchType: 'none' }),
-          client.invalidateQueries({ queryKey: ['classes'], refetchType: 'none' }),
-          client.invalidateQueries({ queryKey: ['attendance'], refetchType: 'none' }),
-        ])
-      }
-    },
-    onSuccess: async (closedItem, variables) => {
-      if (!variables.sentSession || getSession() !== variables.sentSession) {
-        return
-      }
-      setReloadFailed(false)
-      setConfirmTarget(null)
-      setStatusMessage(`Đã đóng phiên điểm danh lớp ${closedItem.classCode}.`)
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ['attendance-summary'] }),
-        client.invalidateQueries({ queryKey: ['attendance-sessions'] }),
-        client.invalidateQueries({ queryKey: ['attendance-session', closedItem.sessionId] }),
-        client.invalidateQueries({ queryKey: ['attendance-alerts'] }),
-        client.invalidateQueries({ queryKey: ['overview'] }),
-        client.invalidateQueries({ queryKey: ['class'] }),
-        client.invalidateQueries({ queryKey: ['classes'] }),
-        client.invalidateQueries({ queryKey: ['attendance'] }),
-      ])
-    },
-  })
-
-  const write = closeMutation.variables
-  const uncertain = closeMutation.isError && isUncertainWrite(closeMutation.error) &&
-    !!write?.sentSession && write.sentSession === currentSession
-
-  const actionLocked = !ready || uncertain || closeMutation.isPending || manualRefreshing
-  const visibleConfirmTarget = ready || uncertain || closeMutation.isPending ? confirmTarget : null
-
-  async function refreshStatus() {
-    if (!uncertain || !write || getSession() !== write.sentSession || manualRefreshing) return
-
-    setManualRefreshing(true)
-    setReloadFailed(false)
-    try {
-      const { sessionId } = write.session
-      const queryKey = ['attendance-session', sessionId]
-      await client.cancelQueries({ queryKey, exact: true })
-      if (getSession() !== write.sentSession) return
-
-      const results = await Promise.allSettled([
-        ...(ready
-          ? [summary.refetch({ throwOnError: true }), sessions.refetch({ throwOnError: true })]
-          : []),
-        client.fetchQuery({
-          queryKey,
-          staleTime: 0,
-          queryFn: async ({ signal }) => {
-            const detail = await getAttendanceSessionDetail(sessionId, signal)
-            if (detail.sessionId !== sessionId) throw new Error('Phản hồi không khớp phiên điểm danh đã thao tác.')
-            return detail
-          },
-        }),
-      ])
-      if (getSession() !== write.sentSession) return
-      if (results.every(result => result.status === 'fulfilled')) {
-        closeMutation.reset()
-        setConfirmTarget(null)
-        setStatusMessage('Đã tải lại trạng thái điểm danh.')
-      } else {
-        setReloadFailed(true)
-      }
-    } finally {
-      setManualRefreshing(false)
-    }
-  }
-
-  function openConfirm(session: AdminAttendanceSessionItem) {
-    if (actionLocked) return
-    closeMutation.reset()
-    setReloadFailed(false)
-    setStatusMessage('')
-    setConfirmTarget(session)
-  }
-
   function clearClassFilter() {
     const next = new URLSearchParams(searchParams)
     next.delete('classId')
@@ -244,11 +134,6 @@ export function AttendancePage() {
 
   return (
     <div className="page-stack">
-      {statusMessage && (
-        <p className="success-notice" role="status">
-          {statusMessage}
-        </p>
-      )}
       {exportNotice && (
         <p className="success-notice" role="status">
           {exportNotice}
@@ -257,24 +142,6 @@ export function AttendancePage() {
       {exportError && (
         <div className="bento-card error-notice" role="alert">
           {exportError}
-        </div>
-      )}
-
-      {uncertain && !confirmTarget && drawerSessionId === null && (
-        <div className="bento-card notice" role="alert">
-          <p>
-            {reloadFailed
-              ? 'Tải lại trạng thái chưa hoàn tất. Vui lòng thử lại trước khi đóng phiên.'
-              : 'Chưa xác nhận được kết quả đóng phiên. Hãy tải lại trạng thái trước khi thao tác tiếp.'}
-          </p>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={manualRefreshing}
-            onClick={() => void refreshStatus()}
-          >
-            Tải lại trạng thái
-          </button>
         </div>
       )}
 
@@ -426,16 +293,6 @@ export function AttendancePage() {
                               <Eye size={14} aria-hidden="true" />
                               Chi tiết
                             </button>
-                            {item.status === 'OPEN' && (
-                              <button
-                                type="button"
-                                className="button danger small"
-                                disabled={actionLocked}
-                                onClick={() => openConfirm(item)}
-                              >
-                                Đóng phiên
-                              </button>
-                            )}
                           </div>
                         </td>
                       </tr>
@@ -654,37 +511,7 @@ export function AttendancePage() {
           error={sessionDetail.data ? null : sessionDetail.error}
           onRetry={() => void sessionDetail.refetch()}
           onClose={() => setDrawerSessionId(null)}
-          onRequestCloseSession={openConfirm}
-          actionDisabled={actionLocked}
-          disableDismiss={visibleConfirmTarget !== null || closeMutation.isPending}
-          uncertain={uncertain}
-          refreshing={manualRefreshing}
-          onRefreshStatus={() => void refreshStatus()}
         />
-      )}
-
-      {visibleConfirmTarget && (
-        <ConfirmAction
-          title="Đóng phiên điểm danh"
-          confirmLabel="Xác nhận đóng phiên"
-          error={closeMutation.isError ? errorMessage(closeMutation.error) : ''}
-          uncertain={uncertain}
-          pending={closeMutation.isPending || manualRefreshing}
-          onDismiss={() => setConfirmTarget(null)}
-          onConfirm={() =>
-            closeMutation.mutate({
-              session: visibleConfirmTarget,
-              sentSession: getSession(),
-            })
-          }
-          onRefresh={() => void refreshStatus()}
-        >
-          Đóng cưỡng bức phiên điểm danh đang mở của lớp{' '}
-          <strong>
-            {visibleConfirmTarget.classCode} — {visibleConfirmTarget.className}
-          </strong>
-          ? Kết quả được chốt và sinh viên không thể gửi thêm lượt điểm danh.
-        </ConfirmAction>
       )}
     </div>
   )

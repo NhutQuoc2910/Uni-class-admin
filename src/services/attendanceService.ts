@@ -109,13 +109,6 @@ export function getAttendanceSessionDetail(id: string, signal?: AbortSignal) {
   })
 }
 
-export function closeAttendanceSession(id: string) {
-  return request<AdminAttendanceSessionItem>({
-    method: 'PUT',
-    url: `/admin/attendance/sessions/${encodeURIComponent(id)}/close`,
-  })
-}
-
 export function listClassAbsenceAlerts(
   filters: { semesterId?: string; page?: number; size?: number },
   signal?: AbortSignal,

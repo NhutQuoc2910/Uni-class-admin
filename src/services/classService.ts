@@ -1,4 +1,4 @@
-import { request, type SemesterPage } from './api'
+import { request, type AdminPage, type SemesterPage } from './api'
 import type { AttendanceRow } from './dashboardService'
 
 export type ClassStatus = 'ACTIVE' | 'ARCHIVED'
@@ -57,6 +57,28 @@ export interface AdminClassDetail extends AdminClass {
   members?: AdminClassMember[]
 }
 
+export interface AdminScheduleException {
+  id: string
+  originalDate: string | null
+  occurrenceDate: string | null
+  exceptionType: 'CANCELLED' | 'MAKEUP' | 'MODIFIED'
+  startTime: string | null
+  endTime: string | null
+  room: string | null
+  reason: string | null
+}
+
+export interface AdminPublishedGrade {
+  assignmentId: string
+  assignmentTitle: string
+  studentId: string
+  studentCode: string | null
+  fullName: string
+  score: number
+  feedback: string | null
+  submittedAt: string
+}
+
 export interface ClassInput {
   code: string
   name: string
@@ -89,6 +111,18 @@ export function getClassDetail(id: string, signal?: AbortSignal) {
   return request<AdminClassDetail>({ url: `/admin/classes/${encodeURIComponent(id)}`, signal })
 }
 
+export function listClassScheduleExceptions(id: string, page: number, signal?: AbortSignal) {
+  return request<AdminPage<AdminScheduleException>>({
+    url: `/admin/classes/${encodeURIComponent(id)}/schedule-exceptions`, params: { page }, signal,
+  })
+}
+
+export function listClassPublishedGrades(id: string, filters: { page: number; q?: string; studentId?: string }, signal?: AbortSignal) {
+  return request<AdminPage<AdminPublishedGrade>>({
+    url: `/admin/classes/${encodeURIComponent(id)}/published-grades`, params: filters, signal,
+  })
+}
+
 function writeHeaders(requestId: string) {
   return { 'Idempotency-Key': requestId }
 }
@@ -99,9 +133,10 @@ export function archiveClass(id: string, requestId: string) {
   })
 }
 
-export function restoreClass(id: string, requestId: string) {
+export function restoreClass(id: string, requestId: string, lecturerId?: string) {
   return request<AdminClass>({
     method: 'PUT', url: `/admin/classes/${encodeURIComponent(id)}/restore`, headers: writeHeaders(requestId),
+    ...(lecturerId && { data: { lecturerId } }),
   })
 }
 

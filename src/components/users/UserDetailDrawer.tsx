@@ -32,6 +32,8 @@ export function UserDetailDrawer({
   onRetry,
   onClose,
   onToggleStatus,
+  onArchive,
+  onEdit,
   actionDisabled,
   disableDismiss = false,
   uncertain = false,
@@ -45,6 +47,8 @@ export function UserDetailDrawer({
   onRetry: () => void
   onClose: () => void
   onToggleStatus: (user: AdminUser) => void
+  onArchive: (user: AdminUser) => void
+  onEdit: (detail: AdminUserDetail) => void
   actionDisabled: boolean
   disableDismiss?: boolean
   uncertain?: boolean
@@ -175,7 +179,7 @@ export function UserDetailDrawer({
                         <span className="rounded-md bg-[#C5BAC4] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#06141B]">
                           {detail.role === 'ROLE_STUDENT' ? 'Sinh viên' : 'Giảng viên'}
                         </span>
-                        <StatusBadge status={detail.status} />
+                        <StatusBadge status={detail.lifecycleStatus ?? detail.status} />
                       </div>
                       <h3 className="mt-1.5 truncate text-base font-extrabold text-white">
                         {detail.fullName}
@@ -238,24 +242,23 @@ export function UserDetailDrawer({
                 </div>
               </dl>
 
-              <button
-                type="button"
-                disabled={actionDisabled}
-                className={detail.status === 'ACTIVE' ? 'button danger w-full' : 'button primary w-full'}
-                onClick={() => onToggleStatus(detail)}
-              >
-                {detail.status === 'ACTIVE' ? (
-                  <>
-                    <ShieldAlert size={16} aria-hidden="true" />
-                    Khóa tài khoản
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck size={16} aria-hidden="true" />
-                    Mở khóa tài khoản
-                  </>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="button secondary" disabled={actionDisabled} onClick={() => onEdit(detail)}>
+                  Sửa hồ sơ
+                </button>
+                {detail.lifecycleStatus !== 'ARCHIVED' && (
+                  <button type="button" className="button secondary" disabled={actionDisabled} onClick={() => onArchive(detail)}>
+                    Lưu trữ tài khoản
+                  </button>
                 )}
-              </button>
+                <button type="button" disabled={actionDisabled}
+                  className={detail.status === 'ACTIVE' ? 'button danger' : 'button primary'}
+                  onClick={() => onToggleStatus(detail)}>
+                  {detail.lifecycleStatus === 'ARCHIVED' ? 'Khôi phục tài khoản' : detail.status === 'ACTIVE'
+                    ? <><ShieldAlert size={16} aria-hidden="true" /> Khóa tài khoản</>
+                    : <><ShieldCheck size={16} aria-hidden="true" /> Mở khóa tài khoản</>}
+                </button>
+              </div>
             </div>
           )}
         </QueryState>

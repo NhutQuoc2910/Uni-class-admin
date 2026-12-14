@@ -49,3 +49,10 @@ it('từ chối kết quả hủy không xác định', async () => {
 
   await expect(cancelClassWrite(requestId)).rejects.toThrow('Máy chủ chưa xác nhận kết quả yêu cầu.')
 })
+
+it('chỉ gửi body khôi phục khi đã chọn giảng viên thay thế', async () => {
+  const intercepted = vi.spyOn(api, 'request').mockResolvedValue({ data: { success: true } })
+  await restoreClass('c1', requestId)
+  await restoreClass('c1', requestId, 'lecturer-new')
+  expect(intercepted.mock.calls.map(([config]) => config.data)).toEqual([undefined, { lecturerId: 'lecturer-new' }])
+})

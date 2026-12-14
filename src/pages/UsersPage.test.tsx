@@ -4,10 +4,14 @@ import { MemoryRouter, useNavigate } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { listAcademicUnits } from '../services/academicUnitService'
 import { downloadAdminCsv } from '../services/exportService'
 import { setSession } from '../services/session'
 import {
   getUserDetail,
+  createUser,
+  updateUser,
+  setUserArchived,
   listUsers,
   setUserStatus,
   type AdminUser,
@@ -53,7 +57,12 @@ vi.mock('../services/userService', () => ({
   listUsers: vi.fn(),
   getUserDetail: vi.fn(),
   setUserStatus: vi.fn(),
+  createUser: vi.fn(),
+  updateUser: vi.fn(),
+  setUserArchived: vi.fn(),
 }))
+
+vi.mock('../services/academicUnitService', () => ({ listAcademicUnits: vi.fn() }))
 
 vi.mock('../services/exportService', () => ({
   downloadAdminCsv: vi.fn(),
@@ -322,4 +331,101 @@ it('xuất CSV tài khoản theo bộ lọc đã áp dụng và hiển thị l�
 
   await actor.click(screen.getByRole('button', { name: /Xuất CSV/i }))
   expect(await screen.findByRole('alert')).toHaveTextContent('10.000')
+})
+
+function mockCatalog() {
+  vi.mocked(listAcademicUnits).mockImplementation(async ({ role }) => ({
+    page: 0, size: 100, totalElements: 1,
+    items: [{
+      key: role === 'ROLE_STUDENT' ? 'major-it' : 'faculty-it', code: '01',
+      name: role === 'ROLE_STUDENT' ? 'Kỹ thuật phần mềm' : 'Khoa Công nghệ thông tin',
+      role: role === 'ROLE_STUDENT' ? 'ROLE_STUDENT' : 'ROLE_LECTURER', lifecycleStatus: 'ACTIVE',
+    }],
+  }))
+}
+
+async function enterAccount(actor: ReturnType<typeof userEvent.setup>, email: string) {
+  await actor.click(await screen.findByRole('button', { name: 'Tạo tài khoản' }))
+  const dialog = screen.getByRole('dialog')
+  await actor.type(within(dialog).getByLabelText('Họ tên'), 'Nguyễn Minh')
+  await actor.type(within(dialog).getByLabelText('Gmail'), email)
+  await actor.type(within(dialog).getByLabelText('Mật khẩu'), '  secure-pass  ')
+  await within(dialog).findByRole('option', { name: '01 · Kỹ thuật phần mềm' })
+  await actor.selectOptions(within(dialog).getByLabelText('Ngành học'), 'major-it')
+  return dialog
+}
+
+it.each(['ROLE_STUDENT', 'ROLE_LECTURER'] as const)('cấp tài khoản %s trực tiếp sau khi xác nhận địa chỉ', async role => {
+  const actor = userEvent.setup()
+  mockCatalog()
+  vi.mocked(createUser).mockResolvedValue(studentDetail)
+  showUsers()
+  const dialog = await enterAccount(actor, 'newuser@gmail.com')
+  if (role === 'ROLE_LECTURER') {
+    await actor.selectOptions(within(dialog).getByLabelText('Vai trò'), role)
+    const unit = within(dialog).getByLabelText('Khoa hoặc bộ môn')
+    expect(unit).toHaveValue('')
+    await within(dialog).findByRole('option', { name: '01 · Khoa Công nghệ thông tin' })
+    await actor.selectOptions(unit, 'faculty-it')
+  }
+  await actor.click(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
+  expect(within(dialog).getByText('newuser@gmail.com')).toBeInTheDocument()
+  expect(createUser).not.toHaveBeenCalled()
+  await actor.click(within(dialog).getByRole('button', { name: 'Xác nhận tạo' }))
+  expect(createUser).toHaveBeenCalledExactlyOnceWith({
+    fullName: 'Nguyễn Minh', email: 'newuser@gmail.com', role,
+    academicUnitKey: role === 'ROLE_STUDENT' ? 'major-it' : 'faculty-it', password: '  secure-pass  ',
+  })
+  expect(await screen.findByText('Đã tạo tài khoản.')).toBeInTheDocument()
+})
+
+it('tra đúng Gmail sau timeout, xóa mật khẩu và không tự gửi lại', async () => {
+  const actor = userEvent.setup()
+  mockCatalog()
+  vi.mocked(createUser).mockRejectedValue(new AxiosError('Timeout', 'ECONNABORTED'))
+  vi.mocked(listUsers).mockImplementation(async ({ q }) => ({
+    page: 0, size: 20, totalElements: 1,
+    items: q ? [{ ...account, email: 'not-the-same@gmail.com', fullName: q }] : [account],
+  }))
+  showUsers()
+  const dialog = await enterAccount(actor, 'timeout@gmail.com')
+  await actor.click(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
+  await actor.click(within(dialog).getByRole('button', { name: 'Xác nhận tạo' }))
+  expect(await within(dialog).findByLabelText('Gmail')).toHaveValue('timeout@gmail.com')
+  expect(within(dialog).getByLabelText('Mật khẩu')).toHaveValue('')
+  expect(within(dialog).getByRole('button', { name: 'Tiếp tục' })).toBeDisabled()
+  await actor.click(within(dialog).getByRole('button', { name: 'Tra lại Gmail' }))
+  expect(await within(dialog).findByText(/Chưa tìm thấy tài khoản/)).toBeInTheDocument()
+  expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ q: 'timeout@gmail.com' }), expect.anything())
+  expect(createUser).toHaveBeenCalledTimes(1)
+})
+
+it('gửi riêng trường đã sửa và cho khôi phục tài khoản lưu trữ về trạng thái khóa', async () => {
+  const actor = userEvent.setup()
+  vi.mocked(updateUser).mockResolvedValue({ ...studentDetail, phone: null })
+  showUsers()
+  await actor.click(await screen.findByRole('button', { name: 'Chi tiết' }))
+  await actor.click(await screen.findByRole('button', { name: 'Sửa hồ sơ' }))
+  const dialog = screen.getByRole('dialog', { name: 'Sửa hồ sơ' })
+  await actor.clear(within(dialog).getByLabelText('Số điện thoại'))
+  await actor.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }))
+  expect(updateUser).toHaveBeenCalledExactlyOnceWith('u1', { phone: null })
+  expect(await screen.findByText('Đã cập nhật hồ sơ.')).toBeInTheDocument()
+
+  vi.mocked(setUserArchived).mockImplementation(async () => {
+    vi.mocked(getUserDetail).mockResolvedValue({ ...studentDetail, status: 'LOCKED', lifecycleStatus: 'ARCHIVED' })
+    return { ...account, status: 'LOCKED', lifecycleStatus: 'ARCHIVED' }
+  })
+  await actor.click(await screen.findByRole('button', { name: 'Lưu trữ tài khoản' }))
+  await actor.click(screen.getByRole('button', { name: 'Xác nhận lưu trữ' }))
+  expect(await screen.findByRole('button', { name: 'Khôi phục tài khoản' })).toBeInTheDocument()
+  expect(within(screen.getByRole('dialog', { name: 'Hồ sơ tài khoản' })).queryByRole('button', {name: 'Mở khóa tài khoản'})).not.toBeInTheDocument()
+  vi.mocked(setUserArchived).mockImplementation(async () => {
+    vi.mocked(getUserDetail).mockResolvedValue({ ...studentDetail, status: 'LOCKED', lifecycleStatus: 'LOCKED' })
+    return { ...account, status: 'LOCKED', lifecycleStatus: 'LOCKED' }
+  })
+  await actor.click(screen.getByRole('button', { name: 'Khôi phục tài khoản' }))
+  await actor.click(screen.getByRole('button', { name: 'Xác nhận khôi phục' }))
+  expect(vi.mocked(setUserArchived).mock.calls).toEqual([['u1', true], ['u1', false]])
+  expect(await within(screen.getByRole('dialog', { name: 'Hồ sơ tài khoản' })).findByRole('button', { name: 'Mở khóa tài khoản' })).toBeInTheDocument()
 })
