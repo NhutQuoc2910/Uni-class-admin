@@ -16,7 +16,7 @@ const statusLabels = { ACTIVE: 'Đang diễn ra', UPCOMING: 'Sắp tới', ARCHI
 const semesterDependentKeys = [
   'semesters', 'overview', 'classes', 'class', 'attendance', 'attendance-summary',
   'attendance-sessions', 'attendance-session', 'attendance-alerts', 'academics-summary',
-  'academics-assignments', 'academics-materials', 'academics-assignment', 'academics-material',
+  'academics-assignments', 'academics-materials', 'academics-assignment', 'academics-material', 'audit-events',
 ]
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'archive' | 'delete'; semester: AdminSemester }
 type Write = { action: Dialog; input?: SemesterInput; session: AdminSession | null }

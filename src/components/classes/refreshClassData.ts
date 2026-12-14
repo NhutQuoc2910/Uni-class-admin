@@ -4,7 +4,7 @@ export function refreshClassData(client: QueryClient, classId?: string, refetchT
   return Promise.all([
     ...[
       'classes', 'semesters', 'overview', 'attendance', 'attendance-summary', 'attendance-alerts', 'admin-search',
-      'academics-assignments', 'academics-materials',
+      'academics-assignments', 'academics-materials', 'audit-events',
     ].map(key =>
       client.invalidateQueries({ queryKey: [key], refetchType }),
     ),

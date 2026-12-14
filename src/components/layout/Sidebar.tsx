@@ -3,6 +3,7 @@ import {
   CalendarRange,
   ChevronDown,
   GraduationCap,
+  History,
   LibraryBig,
   LayoutGrid,
   LogOut,
@@ -27,6 +28,7 @@ const links = [
   { href: '/academic-units', label: 'Danh mục học vụ', Icon: LibraryBig },
   { href: '/semesters', label: 'Học kỳ', Icon: CalendarRange },
   { href: '/classes', label: 'Lớp học', Icon: School },
+  { href: '/audit-events', label: 'Nhật ký quản trị', Icon: History },
 ] as const
 
 const groupIcons = { '/attendance': QrCode, '/academics': BookOpenText }
