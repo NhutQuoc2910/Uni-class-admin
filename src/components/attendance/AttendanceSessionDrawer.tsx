@@ -1,7 +1,7 @@
-import { Clock, MapPin, ShieldCheck, Wifi, X } from 'lucide-react'
+import { Clock, MapPin, Wifi, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { AdminAttendanceSessionDetail, AdminAttendanceSessionItem } from '../../services/attendanceService'
+import type { AdminAttendanceSessionDetail } from '../../services/attendanceService'
 import { QueryState } from '../common/QueryState'
 import { Skeleton } from '../common/Skeleton'
 
@@ -44,12 +44,6 @@ export function AttendanceSessionDrawer({
   error,
   onRetry,
   onClose,
-  onRequestCloseSession,
-  actionDisabled,
-  disableDismiss = false,
-  uncertain = false,
-  refreshing = false,
-  onRefreshStatus,
 }: {
   sessionId: string
   detail?: AdminAttendanceSessionDetail
@@ -57,12 +51,6 @@ export function AttendanceSessionDrawer({
   error: unknown
   onRetry: () => void
   onClose: () => void
-  onRequestCloseSession: (session: AdminAttendanceSessionItem) => void
-  actionDisabled: boolean
-  disableDismiss?: boolean
-  uncertain?: boolean
-  refreshing?: boolean
-  onRefreshStatus?: () => void
 }) {
   const [filter, setFilter] = useState<'ALL' | 'PRESENT' | 'ABSENT'>('ALL')
   const asideRef = useRef<HTMLElement>(null)
@@ -83,7 +71,6 @@ export function AttendanceSessionDrawer({
   }, [])
 
   useEffect(() => {
-    if (disableDismiss) return
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose()
@@ -108,7 +95,7 @@ export function AttendanceSessionDrawer({
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [disableDismiss, onClose])
+  }, [onClose])
 
   const filteredAttendees = useMemo(() => {
     const items = detail?.attendees ?? []
@@ -120,7 +107,7 @@ export function AttendanceSessionDrawer({
     <div
       className="drawer-backdrop"
       onClick={event => {
-        if (!disableDismiss && event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) onClose()
       }}
     >
       <aside
@@ -149,25 +136,6 @@ export function AttendanceSessionDrawer({
             Đóng
           </button>
         </div>
-
-        {uncertain && !disableDismiss && onRefreshStatus && (
-          <div
-            role="alert"
-            className="bento-inset border border-[color-mix(in_srgb,var(--danger)_35%,transparent)] p-3 flex flex-col gap-2"
-          >
-            <p className="text-xs font-semibold text-[var(--danger-text)]">
-              Chưa xác nhận được kết quả đóng phiên. Hãy tải lại trạng thái trước khi thao tác tiếp.
-            </p>
-            <button
-              type="button"
-              className="button secondary small w-fit"
-              disabled={refreshing}
-              onClick={onRefreshStatus}
-            >
-              Tải lại trạng thái
-            </button>
-          </div>
-        )}
 
         <QueryState
           loading={loading}
@@ -337,18 +305,6 @@ export function AttendanceSessionDrawer({
                   </div>
                 )}
               </div>
-
-              {detail.status === 'OPEN' && (
-                <button
-                  type="button"
-                  className="button danger w-full"
-                  disabled={actionDisabled}
-                  onClick={() => onRequestCloseSession(detail)}
-                >
-                  <ShieldCheck size={16} aria-hidden="true" />
-                  Đóng phiên điểm danh
-                </button>
-              )}
             </div>
           )}
         </QueryState>

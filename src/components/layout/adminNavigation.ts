@@ -3,7 +3,7 @@ export const adminGroups = [
     path: '/attendance',
     label: 'Điểm danh',
     pages: [
-      { id: 'sessions', label: 'Phiên điểm danh', title: 'Phiên điểm danh', subtitle: 'Theo dõi và quản lý các phiên điểm danh.' },
+      { id: 'sessions', label: 'Phiên điểm danh', title: 'Phiên điểm danh', subtitle: 'Theo dõi trạng thái và kết quả điểm danh.' },
       { id: 'alerts', label: 'Cảnh báo', title: 'Cảnh báo điểm danh', subtitle: 'Theo dõi lớp và sinh viên có tỷ lệ vắng vượt 20%.' },
     ],
   },

@@ -1,11 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { AxiosError } from 'axios'
-import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
+import { Link, MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
-  closeAttendanceSession,
   getAttendanceSessionDetail,
   getAttendanceSummary,
   listAttendanceSessions,
@@ -27,7 +25,6 @@ vi.mock('../services/attendanceService', () => ({
   getAttendanceSummary: vi.fn(),
   listAttendanceSessions: vi.fn(),
   getAttendanceSessionDetail: vi.fn(),
-  closeAttendanceSession: vi.fn(),
   listClassAbsenceAlerts: vi.fn(),
   listStudentAbsenceAlerts: vi.fn(),
 }))
@@ -123,13 +120,10 @@ function renderAttendance(initialEntry = '/attendance') {
       <QueryClientProvider client={client}>
         <AttendancePage />
         <Link to="/attendance?tab=alerts">Mở cảnh báo qua URL</Link>
-        <Link to="/attendance">Mở danh sách phiên qua URL</Link>
-        <Link to="/attendance?semester=Khong-co">Mở học kỳ không khớp</Link>
         <LocationSearch />
       </QueryClientProvider>
     </MemoryRouter>,
   )
-  return client
 }
 
 function LocationSearch() {
@@ -205,19 +199,18 @@ afterEach(() => {
   setSession(null)
 })
 
-it('mở chi tiết phiên theo ID nhưng khóa đóng phiên và danh sách khi lỗi tải học kỳ', async () => {
+it('mở chi tiết phiên theo ID và giữ giới hạn danh sách khi lỗi tải học kỳ', async () => {
   vi.mocked(listSemesters).mockRejectedValue(new Error('Lỗi danh mục học kỳ'))
 
   renderAttendance('/attendance?semester=HK1&sessionId=sess-open')
 
   const drawer = within(await screen.findByRole('dialog'))
   expect(await drawer.findByText('Nguyễn An')).toBeVisible()
-  expect(drawer.getByRole('button', { name: 'Đóng phiên điểm danh' })).toBeDisabled()
+  expect(drawer.queryByRole('button', { name: 'Đóng phiên điểm danh' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Xuất CSV' })).toBeDisabled()
   expect(getAttendanceSessionDetail).toHaveBeenCalledWith('sess-open', expect.any(AbortSignal))
   expect(listAttendanceSessions).not.toHaveBeenCalled()
   expect(getAttendanceSummary).not.toHaveBeenCalled()
-  expect(closeAttendanceSession).not.toHaveBeenCalled()
 })
 
 it('hiển thị bộ lọc và bảng LIVE trong lúc thống kê đang tải', async () => {
@@ -234,52 +227,26 @@ it('hiển thị bộ lọc và bảng LIVE trong lúc thống kê đang tải',
   expect(screen.getByText('4 phiên đã chốt')).toBeInTheDocument()
 })
 
-it('mở Drawer chi tiết phiên xác minh 3 lớp, lọc Có mặt/Vắng, bảo vệ Escape và đóng phiên làm mới toàn bộ cache', async () => {
+it('chỉ xem chi tiết và lọc kết quả trên phiên LIVE, Escape trả focus về dòng phiên', async () => {
   const actor = userEvent.setup()
-  vi.mocked(closeAttendanceSession).mockResolvedValue({
-    ...openSession,
-    status: 'CLOSED',
-    closedAt: '2026-11-30T10:00:00Z',
-    stale: false,
-  })
-  const client = renderAttendance()
-  const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+  renderAttendance()
 
   const liveRow = await screen.findByRole('row', { name: /LIVE/ })
   const detailBtn = within(liveRow).getByRole('button', { name: 'Chi tiết' })
+  expect(within(liveRow).queryByRole('button', { name: 'Đóng phiên' })).not.toBeInTheDocument()
   await actor.click(detailBtn)
 
   const drawer = await screen.findByRole('dialog', { name: /Chi tiết phiên điểm danh/i })
   expect(await within(drawer).findByText('00:11:22:33:44:55')).toBeInTheDocument()
   expect(within(drawer).getByText('Nguyễn An')).toBeInTheDocument()
-  expect(within(drawer).getByText('Trần Bình')).toBeInTheDocument()
   expect(within(drawer).getByRole('button', { name: 'Đóng chi tiết phiên' })).toHaveFocus()
+  expect(within(drawer).queryByRole('button', { name: 'Đóng phiên điểm danh' })).not.toBeInTheDocument()
 
   await actor.click(within(drawer).getByRole('button', { name: /Vắng \(1\)/ }))
   expect(within(drawer).queryByText('Nguyễn An')).not.toBeInTheDocument()
   expect(within(drawer).getByText('Trần Bình')).toBeInTheDocument()
 
-  await actor.click(within(drawer).getByRole('button', { name: 'Đóng phiên điểm danh' }))
-  const confirm = screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })
   await actor.keyboard('{Escape}')
-  expect(screen.getByRole('dialog', { name: /Chi tiết phiên điểm danh/i })).toBeInTheDocument()
-
-  await actor.click(within(confirm).getByRole('button', { name: 'Xác nhận đóng phiên' }))
-  await waitFor(() => expect(closeAttendanceSession).toHaveBeenCalledExactlyOnceWith('sess-open'))
-
-  for (const key of [
-    'attendance-summary',
-    'attendance-sessions',
-    'attendance-alerts',
-    'overview',
-    'class',
-    'classes',
-    'attendance',
-  ]) {
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [key] })
-  }
-
-  await actor.click(within(drawer).getByRole('button', { name: 'Đóng chi tiết phiên' }))
   await waitFor(() => expect(detailBtn).toHaveFocus())
 })
 
@@ -332,6 +299,7 @@ it('tự động polling mỗi 15 giây cập nhật trạng thái LIVE trong b�
   })
 
   await waitFor(() => expect(screen.queryByRole('row', { name: /LIVE/ })).not.toBeInTheDocument())
+  expect(within(screen.getByRole('dialog')).getByText('Đã chốt')).toBeInTheDocument()
   const detailCallsWhenClosed = vi.mocked(getAttendanceSessionDetail).mock.calls.length
   expect(detailCallsWhenClosed).toBeGreaterThan(detailCallsAfterOpen)
 
@@ -358,181 +326,6 @@ it('mở cảnh báo qua URL và đổi góc xem bằng bàn phím, giữ tỷ s
   expect(await screen.findByText('Trần Bình')).toBeInTheDocument()
   expect(screen.getByText('24520002')).toBeInTheDocument()
   expect(screen.getByText(/7\.999\/10\.000|7999\/10000/)).toBeInTheDocument()
-})
-
-it('hiển thị nút tải lại trạng thái ngoài trang khi đóng từ dòng LIVE gặp 504 và chỉ mở khóa nút khi mọi truy vấn tải lại thành công', async () => {
-  const actor = userEvent.setup()
-  const timeoutFailure = new AxiosError('Gateway timeout')
-  timeoutFailure.response = { status: 504, data: {} } as typeof timeoutFailure.response
-  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(timeoutFailure)
-
-  renderAttendance()
-
-  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
-  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
-  const confirm = screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })
-  await actor.click(within(confirm).getByRole('button', { name: 'Xác nhận đóng phiên' }))
-  await within(confirm).findByRole('alert')
-
-  await actor.click(within(confirm).getByRole('button', { name: 'Hủy' }))
-
-  const reloadBtn = await screen.findByRole('button', { name: 'Tải lại trạng thái' })
-  for (const btn of screen.getAllByRole('button', { name: 'Đóng phiên' })) {
-    expect(btn).toBeDisabled()
-  }
-
-  // Simulate partial failure during reload -> buttons MUST stay disabled!
-  vi.mocked(getAttendanceSummary).mockRejectedValueOnce(new Error('Network error'))
-  await actor.click(reloadBtn)
-  await waitFor(() => expect(getAttendanceSummary).toHaveBeenCalledTimes(2))
-  for (const btn of screen.getAllByRole('button', { name: 'Đóng phiên' })) {
-    expect(btn).toBeDisabled()
-  }
-
-  // Second reload succeeds for all queries -> buttons unlock!
-  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
-  await waitFor(() => {
-    for (const btn of screen.getAllByRole('button', { name: 'Đóng phiên' })) {
-      expect(btn).toBeEnabled()
-    }
-  })
-})
-
-it('giữ khóa sau Back khi danh sách tải được nhưng chi tiết phiên đã gửi chưa xác minh được', async () => {
-  const actor = userEvent.setup()
-  const timeout = new AxiosError('Gateway timeout')
-  timeout.response = { status: 504, data: {} } as typeof timeout.response
-  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(timeout)
-
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
-  let back!: () => void
-  function HistoryControls() {
-    const navigate = useNavigate()
-    back = () => navigate(-1)
-    return null
-  }
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/attendance?classId=another', '/attendance?sessionId=sess-open']} initialIndex={1}>
-        <HistoryControls />
-        <AttendancePage />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-
-  const drawer = await screen.findByRole('dialog', { name: /Chi tiết phiên điểm danh/i })
-  await actor.click(await within(drawer).findByRole('button', { name: 'Đóng phiên điểm danh' }))
-  const confirm = screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })
-  await actor.click(within(confirm).getByRole('button', { name: 'Xác nhận đóng phiên' }))
-  const reload = await within(confirm).findByRole('button', { name: 'Tải lại trạng thái' })
-  expect(closeAttendanceSession).toHaveBeenCalledExactlyOnceWith('sess-open')
-
-  vi.mocked(listAttendanceSessions).mockResolvedValue({
-    page: 0, size: 20, totalElements: 0, items: [], availableSemesters: [],
-  })
-  await act(async () => { back() })
-  expect(screen.queryByRole('dialog', { name: /Chi tiết phiên điểm danh/i })).not.toBeInTheDocument()
-  vi.mocked(getAttendanceSessionDetail).mockClear()
-  vi.mocked(getAttendanceSessionDetail).mockRejectedValueOnce(new Error('Mất kết nối khi tải chi tiết'))
-
-  await actor.click(reload)
-  await waitFor(() => expect(getAttendanceSessionDetail).toHaveBeenCalledExactlyOnceWith('sess-open', expect.anything()))
-  await waitFor(() => expect(reload).toBeEnabled())
-  expect(screen.queryByText('Đã tải lại trạng thái điểm danh.')).not.toBeInTheDocument()
-
-  vi.mocked(getAttendanceSessionDetail).mockResolvedValueOnce({ ...openSessionDetail, status: 'CLOSED' })
-  await actor.click(reload)
-  await screen.findByText('Đã tải lại trạng thái điểm danh.')
-  expect(client.getQueryData<AdminAttendanceSessionDetail>(['attendance-session', 'sess-open'])?.status).toBe('CLOSED')
-  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
-})
-
-it('làm mới cả danh sách và thống kê khi đối soát từ tab Cảnh báo', async () => {
-  const actor = userEvent.setup()
-  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(new AxiosError('Timeout'))
-  renderAttendance()
-
-  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
-  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
-  const confirm = within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' }))
-  await actor.click(confirm.getByRole('button', { name: 'Xác nhận đóng phiên' }))
-  await confirm.findByRole('button', { name: 'Tải lại trạng thái' })
-  await actor.click(confirm.getByRole('button', { name: 'Hủy' }))
-  await actor.click(screen.getByRole('link', { name: 'Mở cảnh báo qua URL' }))
-  await screen.findByRole('link', { name: /SE104/ })
-  vi.mocked(getAttendanceSummary).mockClear()
-  vi.mocked(listAttendanceSessions).mockClear()
-  vi.mocked(listAttendanceSessions).mockRejectedValueOnce(new Error('Không tải được danh sách'))
-  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({ ...openSessionDetail, status: 'CLOSED' })
-
-  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
-  await waitFor(() => expect(listAttendanceSessions).toHaveBeenCalledTimes(1))
-  expect(getAttendanceSummary).toHaveBeenCalledTimes(1)
-  expect(await screen.findByText(/Tải lại trạng thái chưa hoàn tất/)).toBeVisible()
-
-  vi.mocked(listAttendanceSessions).mockResolvedValue({
-    page: 0, size: 20, totalElements: 1, availableSemesters: ['HK1', 'HK2'],
-    items: [{ ...openSession, status: 'CLOSED' }],
-  })
-  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
-  await screen.findByText('Đã tải lại trạng thái điểm danh.')
-
-  vi.mocked(listAttendanceSessions).mockRejectedValue(new Error('Không tải được danh sách'))
-  await actor.click(screen.getByRole('link', { name: 'Mở danh sách phiên qua URL' }))
-  expect(await screen.findByRole('link', { name: 'NT118' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Đóng phiên' })).not.toBeInTheDocument()
-  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
-})
-
-it('đối soát phiên cụ thể dù URL học kỳ không khớp danh mục', async () => {
-  const actor = userEvent.setup()
-  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(new AxiosError('Timeout'))
-  renderAttendance()
-
-  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
-  await actor.click(within(liveRow).getByRole('button', { name: 'Đóng phiên' }))
-  const confirm = within(screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' }))
-  await actor.click(confirm.getByRole('button', { name: 'Xác nhận đóng phiên' }))
-  await confirm.findByRole('button', { name: 'Tải lại trạng thái' })
-  await actor.click(confirm.getByRole('button', { name: 'Hủy' }))
-  await actor.click(screen.getByRole('link', { name: 'Mở học kỳ không khớp' }))
-  await screen.findByText(/Vui lòng chọn lại học kỳ/)
-  vi.mocked(getAttendanceSummary).mockClear()
-  vi.mocked(listAttendanceSessions).mockClear()
-  vi.mocked(getAttendanceSessionDetail).mockResolvedValue({ ...openSessionDetail, status: 'CLOSED' })
-
-  await actor.click(screen.getByRole('button', { name: 'Tải lại trạng thái' }))
-  await screen.findByText('Đã tải lại trạng thái điểm danh.')
-  expect(getAttendanceSessionDetail).toHaveBeenCalledExactlyOnceWith('sess-open', expect.any(AbortSignal))
-  expect(getAttendanceSummary).not.toHaveBeenCalled()
-  expect(listAttendanceSessions).not.toHaveBeenCalled()
-  expect(closeAttendanceSession).toHaveBeenCalledTimes(1)
-})
-
-it('hiển thị nút tải lại trạng thái ngay trong Drawer khi hủy hộp xác nhận sau lỗi 504', async () => {
-  const actor = userEvent.setup()
-  const timeoutFailure = new AxiosError('Gateway timeout')
-  timeoutFailure.response = { status: 504, data: {} } as typeof timeoutFailure.response
-  vi.mocked(closeAttendanceSession).mockRejectedValueOnce(timeoutFailure)
-
-  renderAttendance()
-
-  const liveRow = await screen.findByRole('row', { name: /LIVE/ })
-  await actor.click(within(liveRow).getByRole('button', { name: 'Chi tiết' }))
-  const drawer = await screen.findByRole('dialog', { name: /Chi tiết phiên điểm danh/i })
-  await within(drawer).findByText('00:11:22:33:44:55')
-
-  await actor.click(within(drawer).getByRole('button', { name: 'Đóng phiên điểm danh' }))
-  const confirm = screen.getByRole('dialog', { name: 'Đóng phiên điểm danh' })
-  await actor.click(within(confirm).getByRole('button', { name: 'Xác nhận đóng phiên' }))
-  await within(confirm).findByRole('alert')
-
-  await actor.click(within(confirm).getByRole('button', { name: 'Hủy' }))
-  const inlineReload = await within(drawer).findByRole('button', { name: 'Tải lại trạng thái' })
-  expect(within(drawer).getByRole('button', { name: 'Đóng phiên điểm danh' })).toBeDisabled()
-
-  await actor.click(inlineReload)
-  await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Đóng phiên điểm danh' })).toBeEnabled())
 })
 
 it('xuất CSV đúng endpoint cho từng tab Phiên điểm danh, Cảnh báo lớp và Cảnh báo sinh viên', async () => {
