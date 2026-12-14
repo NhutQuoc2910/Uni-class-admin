@@ -69,14 +69,6 @@ export function AttendancePage() {
     return previous?.queryKey[1] === semesterId ? data : undefined
   }
 
-  const summary = useQuery({
-    queryKey: ['attendance-summary', semesterId],
-    queryFn: ({ signal }) => getAttendanceSummary(semesterId, signal),
-    enabled: ready && activeTab === 'sessions',
-    refetchInterval: classIdFilter ? false : LIVE_POLL_MS,
-    refetchIntervalInBackground: false,
-  })
-
   const sessions = useQuery({
     queryKey: ['attendance-sessions', semesterId, q, classIdFilter, statusFilter, page],
     queryFn: ({ signal }) =>
@@ -116,6 +108,27 @@ export function AttendancePage() {
     enabled: ready && activeTab === 'alerts' && alertMode === 'students',
   })
 
+  const alertList = alertMode === 'classes' ? classAlerts : studentAlerts
+  const alertRows = alertList.data?.items
+  const checkEmptyAlerts = activeTab === 'alerts' && alertRows?.length === 0
+  const summary = useQuery({
+    queryKey: ['attendance-summary', semesterId],
+    queryFn: ({ signal }) => getAttendanceSummary(semesterId, signal),
+    enabled: ready && (activeTab === 'sessions' || checkEmptyAlerts),
+    refetchInterval: activeTab !== 'sessions' || classIdFilter ? false : LIVE_POLL_MS,
+    refetchIntervalInBackground: false,
+  })
+  const alertsVerified = alertRows != null && (alertRows.length > 0
+    ? alertRows.every(item => item.attendanceSummary != null)
+    : summary.data?.attendanceSummary != null)
+  const alertsLoading = alertList.isPending || (checkEmptyAlerts && summary.isPending)
+  const alertsError = !alertList.data ? alertList.error : checkEmptyAlerts && !summary.data ? summary.error : null
+
+  function retryAlerts() {
+    if (checkEmptyAlerts && summary.isError) void summary.refetch()
+    else void alertList.refetch()
+  }
+
   function clearClassFilter() {
     const next = new URLSearchParams(searchParams)
     next.delete('classId')
@@ -130,7 +143,6 @@ export function AttendancePage() {
   const classAlertRows = classAlerts.data?.items ?? []
   const studentAlertRows = studentAlerts.data?.items ?? []
 
-  const alertList = alertMode === 'classes' ? classAlerts : studentAlerts
   const semesterFilter = <SemesterFilter {...filterProps} />
 
   return (
@@ -343,7 +355,7 @@ export function AttendancePage() {
             <button
               type="button"
               className="button secondary module-export"
-              disabled={!ready || exporting}
+              disabled={!ready || !alertsVerified || exporting}
               onClick={() =>
                 void runExport(
                   alertMode === 'classes'
@@ -370,19 +382,21 @@ export function AttendancePage() {
             {classIdFilter && alertMode === 'students' && <ActiveClassFilter onClear={clearClassFilter} />}
           </form>
           {ready && <ListSummary label="Thống kê cảnh báo điểm danh">
-            {alertList.data && (
+            {alertsVerified && alertList.data && (
               <strong>
                 {number.format(alertList.data.totalElements)} {alertMode === 'classes' ? 'lớp' : 'lượt sinh viên'} vượt ngưỡng
               </strong>
             )}
-            <span>Ngưỡng cảnh báo: vắng trên 20% theo tỷ lệ trước khi làm tròn.</span>
+            <span>Lượt vắng đã ghi nhận / tổng lượt dự kiến cả khóa. Ngưỡng cảnh báo trên 20% trước khi làm tròn.</span>
           </ListSummary>}
 
-          {ready && (alertMode === 'classes' ? (
+          {ready && !alertsLoading && !alertsError && !alertsVerified ? (
+            <p className="notice">Chưa đủ dữ liệu để xác định cảnh báo vắng cả khóa.</p>
+          ) : ready && (alertMode === 'classes' ? (
             <QueryState
-              loading={classAlerts.isPending}
-              error={classAlerts.data ? null : classAlerts.error}
-              retry={() => void classAlerts.refetch()}
+              loading={alertsLoading}
+              error={alertsError}
+              retry={retryAlerts}
               skeleton={<TableSkeleton rows={5} cols={5} />}
             >
               {classAlertRows.length === 0 ? (
@@ -441,9 +455,9 @@ export function AttendancePage() {
             </QueryState>
           ) : (
             <QueryState
-              loading={studentAlerts.isPending}
-              error={studentAlerts.data ? null : studentAlerts.error}
-              retry={() => void studentAlerts.refetch()}
+              loading={alertsLoading}
+              error={alertsError}
+              retry={retryAlerts}
               skeleton={<TableSkeleton rows={5} cols={5} />}
             >
               {studentAlertRows.length === 0 ? (

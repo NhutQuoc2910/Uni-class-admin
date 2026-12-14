@@ -373,7 +373,7 @@ function ClassDetail({ id }: { id: string }) {
                             <th scope="col">MSSV</th>
                             <th scope="col">Ngày tham gia</th>
                             <th scope="col">Chuyên cần</th>
-                            <th scope="col">Tỷ lệ vắng</th>
+                            <th scope="col">Vắng đã ghi nhận / Theo lịch</th>
                             {course.status === 'ACTIVE' && <th scope="col">Thao tác</th>}
                           </tr>
                         </thead>
@@ -398,16 +398,21 @@ function ClassDetail({ id }: { id: string }) {
                                   )}
                                 </td>
                                 <td className="cell-nowrap">
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <span className="font-mono-num font-bold">
                                       {absence.rate}
                                     </span>
                                     {absence.exceedsThreshold && (
                                       <span className="status-badge locked font-mono-num">
-                                        Vắng &gt; 20% ({absence.ratio})
+                                        Vắng &gt; 20%
                                       </span>
                                     )}
                                   </div>
+                                  {absence.ratio !== '—' && (
+                                    <div className="text-xs text-[var(--text-secondary)]">
+                                      {absence.ratio} buổi vắng đã ghi nhận / theo lịch cả khóa
+                                    </div>
+                                  )}
                                 </td>
                                 {course.status === 'ACTIVE' && (
                                   <td className="cell-nowrap">

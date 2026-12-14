@@ -177,7 +177,8 @@ it('hiển thị DashboardSkeleton khi đang tải và render đầy đủ Bento
 
   expect(screen.getByRole('link', { name: /SE104/ })).toHaveAttribute('href', '/classes/two')
   expect(screen.getByText('Vắng 20,5%')).toBeVisible()
-  expect(screen.getByText(/Vắng 41\/200 lượt/)).toBeVisible()
+  expect(screen.getByText('41/200 lượt')).toBeVisible()
+  expect(screen.getByText(/lượt vắng đã ghi nhận.*lượt dự kiến cả khóa/i)).toBeVisible()
 })
 
 it('dùng ngày học đã đổi lịch và thể hiện buổi chưa điểm danh trên xu hướng', async () => {
@@ -274,6 +275,24 @@ it('hiển thị chuyên cần theo lớp từ summary, phân biệt không có 
   }
   await actor.click(screen.getByRole('tab', { name: 'Theo lớp' }))
   expect(await screen.findByRole('img', { name: 'Biểu đồ tỷ lệ chuyên cần theo lớp' })).toBeVisible()
+})
+
+it.each([false, true])('không xác nhận cảnh báo dashboard từ API cũ khi có hàng là %s', async hasRows => {
+  vi.mocked(getOverview).mockResolvedValue({
+    ...sampleOverview,
+    attendanceSummary: undefined,
+    lowAttendanceClassCount: hasRows ? 5 : 0,
+    lowAttendanceClasses: hasRows
+      ? sampleOverview.lowAttendanceClasses.map(item => ({ ...item, attendanceSummary: undefined }))
+      : [],
+  })
+
+  renderDashboard()
+
+  expect(await screen.findByText('Chưa đủ dữ liệu để xác định cảnh báo vắng cả khóa.')).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Xem lớp SE104/ })).not.toBeInTheDocument()
+  expect(screen.queryByText('5 lớp')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Không có lớp hoạt động nào vắng/i)).not.toBeInTheDocument()
 })
 
 it('dùng dấu gạch cho chuyên cần tổng khi API cũ chưa gửi summary', async () => {

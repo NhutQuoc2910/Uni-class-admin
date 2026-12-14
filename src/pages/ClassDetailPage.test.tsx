@@ -208,7 +208,8 @@ it('hiển thị skeleton, tab thành viên cảnh báo vắng > 20% và lịch 
 
   const warned = within(screen.getByRole('row', { name: /Trần Bình/ }))
   expect(warned.getByText('20%')).toBeVisible()
-  expect(warned.getByText('Vắng > 20% (101/504)')).toBeVisible()
+  expect(warned.getByText('Vắng > 20%')).toBeVisible()
+  expect(warned.getByText('101/504 buổi vắng đã ghi nhận / theo lịch cả khóa')).toBeVisible()
 
   await actor.click(screen.getByRole('tab', { name: /Lịch học & Học vụ/i }))
   expect(screen.getByText('Thứ 2')).toBeInTheDocument()

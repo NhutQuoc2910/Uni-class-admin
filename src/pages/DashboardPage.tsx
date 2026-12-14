@@ -104,6 +104,7 @@ export function DashboardPage() {
               <LowAttendanceAlertCard
                 totalCount={overview.data.lowAttendanceClassCount}
                 classes={overview.data.lowAttendanceClasses}
+                hasAttendanceSummary={overview.data.attendanceSummary != null}
                 semesterId={semesterId}
               />
             </div>
