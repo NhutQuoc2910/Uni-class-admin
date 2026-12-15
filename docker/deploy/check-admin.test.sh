@@ -282,7 +282,11 @@ server {
         if ($http_authorization != "Bearer test-upload") { return 401; }
         return 204;
     }
-    location / { return 200 "upstream"; }
+    location = /v3/api-docs {
+        default_type application/json;
+        return 200 '{"openapi":"3.0.1","servers":[{"url":"http://$host","description":"Generated server url"}],"paths":{}}';
+    }
+    location / { return 200 "upstream $http_x_forwarded_proto $uri"; }
 }
 NGINX
 docker run -d --name "admin-upload-upstream-${TEST_ID}" --network "$EDGE_NET" \
@@ -303,6 +307,14 @@ done
 [ "$upload_status" = 204 ] || fail "large storage upload did not reach upstream (HTTP $upload_status)"
 [ "$(large_request_status /api/v1/auth/login)" = 413 ] || fail "large body was accepted on login"
 pass "Nginx grants the larger body limit only on storage upload and still forwards authorization"
+
+for path in /swagger-ui.html /swagger-ui/index.html /swagger-ui/swagger-ui.css /v3/api-docs/swagger-config; do
+  swagger_response=$(curl -kfsS --max-time 5 "https://127.0.0.1:28443$path")
+  [ "$swagger_response" = "upstream https $path" ] || fail "Swagger path $path did not reach the HTTPS backend proxy"
+done
+openapi_response=$(curl -kfsS --max-time 5 https://127.0.0.1:28443/v3/api-docs)
+[[ "$openapi_response" == *'"servers":[{"url":"/"'* ]] || fail "Swagger Try it out did not use the current HTTPS origin"
+pass "Nginx forwards Swagger UI and OpenAPI routes over HTTPS"
 
 docker stop "$ADM_CID" >/dev/null
 docker image rm "$TEST_ROLLBACK_TAG" >/dev/null
